@@ -6206,8 +6206,6 @@ html,.sidebar,.main,.content,.table-wrap{scrollbar-width:thin;scrollbar-color:va
 .comfort-shell .brand-main-action,.comfort-shell button.primary{box-shadow:none!important}
 .comfort-shell .brand-main-action:hover,.comfort-shell button.primary:hover{background:var(--c-red-hover)!important}
 /* The page title already names the stage, so the summary strip leaves it out. */
-.comfort-shell .war-facts > div:first-child{display:none!important}
-.comfort-shell .war-facts > div:nth-child(2){border-left:0!important;padding-left:0!important}
 .comfort-shell .war-workspace > .war-facts{margin-top:18px!important}
 /* Podium: the rank already shows at the top of each card; the bottom band only says "Shared" on a tie. */
 .comfort-shell .podium-team:not(.podium-tied) .podium-step{display:none!important}

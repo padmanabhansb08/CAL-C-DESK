@@ -75,7 +75,7 @@ async function run(){
       await page.locator('#match-name').fill('Set A · Match '+number);assert.equal(await page.locator('#match-map').inputValue(),map);
     }
     await page.locator('#match-map').selectOption('Alpine');await page.locator('#match-name').fill('Set A · Match 6');assert.equal(await page.locator('#match-map').inputValue(),'Alpine','Re-typing the same match number must keep a manual map choice');
-    await page.locator('#war-stage').selectOption('B');assert.equal(await page.locator('#match-name').inputValue(),'Set B · Match 1');
+    assert.deepEqual(await page.locator('#war-stage option').evaluateAll(o=>o.map(x=>x.value)),['','A'],'Only the current set and practice are offered');
     await page.locator('#war-stage').selectOption('A');
     assert((await page.locator('#comfort-set-context').innerText()).includes('Set A'),'Tournament helper should follow the selected set');
     assert(await page.locator('#scan').isDisabled(),'Reading needs at least one screenshot');

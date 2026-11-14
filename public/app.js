@@ -293,8 +293,8 @@ function slotListForm(presetSet=''){
   const merge=reads=>{const by={};reads.forEach(r=>r.slots.forEach(s=>{const cur=by[s.slot]||(by[s.slot]=['','','','']),n=a=>a.filter(Boolean).length;
     const [fuller,other]=n(s.players)>n(cur)?[s.players,cur]:[cur,s.players];by[s.slot]=fuller.map((v,i)=>v||other[i]);}));return by;};
   let slots=null;
-  modal(`<h2>${presetSet?'Set '+presetSet+' teams':'Load slots from the lobby'}</h2><p class="comfort-form-intro">Paste the slot list and add the room lobby screenshots. Each lobby slot gives that team its four players, so match screenshots are matched to the right team without checking names. A list line can be a team name ("1. TEAM ONE") or the four players ("1. P1, P2, P3, P4").</p>
-    <form id="slot-form"><label>These teams play in<select name="set"><option value="">No set yet</option><option value="A" ${presetSet==='A'?'selected':''}>Set A</option><option value="B" ${presetSet==='B'?'selected':''}>Set B</option></select></label>
+  modal(`<h2>${presetSet?'Load the set’s teams':'Load slots from the lobby'}</h2><p class="comfort-form-intro">Paste the slot list and add the room lobby screenshots. Each lobby slot gives that team its four players, so match screenshots are matched to the right team without checking names. A list line can be a team name ("1. TEAM ONE") or the four players ("1. P1, P2, P3, P4").</p>
+    <form id="slot-form">${presetSet?`<input type="hidden" name="set" value="${presetSet}">`:'<label>These teams play in<select name="set"><option value="">No set yet</option><option value="A">The current set</option></select></label>'}
     <label>Slot list<textarea name="text" rows="7" placeholder="1. TEAM ONE&#10;2. P1, P2, P3, P4"></textarea></label>
     <label>Lobby screenshots (optional when the list has players)<input type="file" name="files" accept="image/*" multiple></label>
     <div id="slot-preview"></div>
@@ -306,7 +306,7 @@ function slotListForm(presetSet=''){
     const set=form.elements.set.value,body=set?{entries,set}:{entries};
     try{state=await api('slots',body);closeModal();render();
       const placed=set&&(state.war?.groups?.[set]||[]).length===entries.length;
-      toast(`${entries.length} teams loaded by slot`+(set?(placed?` for Set ${set}`:`; Set ${set} already has results or shares a team, so its teams were not changed`):''),set&&!placed?'warning':undefined);}
+      toast(`${entries.length} teams loaded by slot`+(set?(placed?' for the current set':'; the current set already has results, so its teams were not changed'):''),set&&!placed?'warning':undefined);}
     catch(err){fail(err.message);submit.disabled=false;}
   };
   form.onsubmit=async e=>{

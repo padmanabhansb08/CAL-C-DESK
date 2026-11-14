@@ -50,7 +50,7 @@
   const MAPS=['Bermuda','NexTerra','Purgatory','Kalahari','Solara','Alpine'];
   function stagePicker(stage){
     const w=state.war||WarTournament.initial(),locked=set=>!!w.qualified?.[set];
-    return `<label class="war-intake">Tournament set<select id="war-stage" ${draft?'disabled':''} aria-describedby="comfort-set-context"><option value="" ${stage?'':'selected'}>Practice / unassigned</option>${['A','B','C'].map(set=>`<option value="${set}" ${stage===set?'selected':''}>Set ${set}${set==='C'?' · Semi-final':''}${locked(set)?' · Locked':set==='C'&&WarTournament.members(w,'C').length!==12?' · Awaiting qualifiers':''}</option>`).join('')}</select></label>`;
+    return `<label class="war-intake">Tournament set<select id="war-stage" ${draft?'disabled':''} aria-describedby="comfort-set-context"><option value="" ${stage?'':'selected'}>Practice / unassigned</option>${['A'].map(set=>`<option value="${set}" ${stage===set?'selected':''}>Set ${set}${locked(set)?' · Locked':''}</option>`).join('')}</select></label>`;
   }
   intake=function(){
     const reviewed=draft?.rows.filter(r=>r.confirmed).length||0;
@@ -70,11 +70,10 @@
     const context=$('#comfort-set-context');if(!context)return;
     const set=$('#war-stage')?.value,w=state.war;let text='Practice match · saved results stay outside the tournament standings.';
     if(set){
-      const count=w?(set==='C'?(w.qualified?.A?.length||0)+(w.qualified?.B?.length||0):(w.groups?.[set]?.length||0)):0;
-      text='Set '+set+(set==='C'?' · Semi-final':' · Qualifier')+' · Battle Royale · '+(set==='C'?'Top 4 advance to the finals.':'Top 6 advance to the semi-final (Set C).');
-      if(set!=='C'&&count!==12)text+=' The 12 teams in your first saved points table become this set’s team list.';
-      if(set==='C'&&count!==12)text+=' Confirm the top 6 from Set A and Set B first.';
-      if(w?.qualified?.[set])text+=' Qualification is locked.';
+      const count=w?.groups?.[set]?.length||0;
+      text='Set '+set+' · Battle Royale · one of the set’s six matches, counted in its standings.';
+      if(count!==12)text+=' The 12 teams in your first saved points table become this set’s team list.';
+      if(w?.qualified?.[set])text+=' This set is locked.';
     }
     context.textContent=text;context.classList.toggle('is-practice',!set);
   }

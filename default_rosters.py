@@ -56,7 +56,8 @@ def _initialize_set_a_week(db):
         return
     row = db.execute("SELECT value FROM settings WHERE key='state'").fetchone()
     state = json.loads(row[0]) if row else {'teams': [], 'matches': []}
-    weekly.apply_set_a(state)
+    # A new desk registers the teams but leaves the set empty: the organizer loads the slot list and lobby first.
+    weekly.apply_set_a(state, suggest=False)
     db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)', ('state', json.dumps(state)))
     db.execute('INSERT INTO settings VALUES (?,?)', (weekly.VERSION, 'applied'))
 

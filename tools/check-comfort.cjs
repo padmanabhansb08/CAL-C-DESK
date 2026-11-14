@@ -5,7 +5,7 @@ assert.equal(guide.next(state),'A');state.war=tournament.initial();assert.equal(
 assert.deepEqual(state.war.targets,{A:6,B:6,C:6});assert.equal(guide.progress(state,'B').target,6);
 state.matches=[{stage:'A'},{stage:'A'},{stage:'B'},{stage:undefined}];state.war.targets.A=3;
 assert.deepEqual(guide.progress(state,'A'),{played:2,target:3,locked:false});
-state.war.qualified.A=state.teams.slice(0,6).map(t=>t.id);assert.equal(guide.next(state),'B');
-state.war.qualified.B=state.teams.slice(12,18).map(t=>t.id);assert.equal(guide.next(state),'C');
-state.war.qualified.C=state.teams.slice(0,4).map(t=>t.id);assert.equal(guide.next(state),'finals');
-console.log('PASS: result-first routing without allocation, stage progress and qualification transitions.');
+// One set at a time: the current set is always the one the desk works on, even if an old record has qualifiers.
+state.war.qualified.A=state.teams.slice(0,6).map(t=>t.id);assert.equal(guide.next(state),'A');
+assert.deepEqual(guide.progress(state,'A'),{played:2,target:3,locked:true},'An old locked set reports as locked');
+console.log('PASS: result-first routing without allocation, current-set progress and map rotation.');

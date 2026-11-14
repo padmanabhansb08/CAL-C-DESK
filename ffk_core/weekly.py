@@ -128,8 +128,9 @@ def apply_lobby(state, entries):
     return week
 
 
-def apply_set_a(state, slots=None):
-    """Make the poster teams current and suggest them as Set A. `slots` defaults to this week's built-in list.
+def apply_set_a(state, slots=None, suggest=True):
+    """Make the poster teams current and, unless `suggest` is False, suggest them as the set. `slots` defaults to
+    this week's built-in list.
 
     Returns True when state changed."""
     slots = SET_A if slots is None else slots
@@ -154,7 +155,8 @@ def apply_set_a(state, slots=None):
     # Set A teams first, in slot order, so the roster page reads like the poster.
     state['teams'] = week + [t for t in teams if t['id'] not in taken]
 
-    suggest_set(state, [t['id'] for t in week], 'A')
+    if suggest:
+        suggest_set(state, [t['id'] for t in week], 'A')
     return True
 
 

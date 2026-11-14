@@ -55,8 +55,7 @@ with database(week_applied=False) as db:
     assert fresh['matches'] == []
     week_ids = [team['id'] for team in fresh['teams'][:12]]
     assert [team['name'] for team in fresh['teams'][:12]] == ['FFK ' + m[0] for m in weekly.SET_A], 'Set A teams lead, in slot order'
-    assert fresh['war']['groups'] == {'A': week_ids, 'B': []}, 'Set A is only suggested, not played'
-    assert fresh['war']['qualified'] == {} and fresh['war']['cs'] == {}
+    assert not (fresh.get('war') or {}).get('groups', {}).get('A'), 'A new desk leaves the set empty: the organizer loads the slot list first'
     identities = [team['id'] for team in fresh['teams']]
     identities.extend(player['id'] for team in fresh['teams'] for player in team['players'])
     assert len(set(identities)) == len(identities)
@@ -157,7 +156,7 @@ with db:
     assert [p['isCaptain'] for p in sanjay_new['players']] == [True, False, False, False]
     assert all(len(team['players']) == 4 for team in new['teams'][:12]), 'the old fifth player is gone'
     assert [p['name'] for p in by_name(new, 'FFK KO OBITO')['players']] == ['FFK KO OBITO', 'FFK BANKAI', 'FFK TOM', 'FFK ERROR']
-    assert new['war']['groups']['A'] == [team['id'] for team in new['teams'][:12]]
+    assert not (new.get('war') or {}).get('groups', {}).get('A'), 'the week is registered but not pre-selected as the set'
     assert_repeat_stable(db)
 
 # A set that has already started keeps its own teams; the roster is still brought up to date.
