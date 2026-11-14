@@ -20,7 +20,7 @@ Manual start: `pip install -r requirements-docker.txt && python server.py`. With
 
 **Docker.** `docker compose up -d` builds the same image used for hosting and keeps data in a named volume. `/health` is the health check.
 
-**Public hosting.** Render (`render.yaml`, needs a paid instance for the persistent disk) and Fly.io (`fly.toml`) configs are included. Both run the SQLite server with a persistent disk. When the desk sits behind a proxy or a public URL, first-run setup requires a `SETUP_TOKEN` environment variable that you type into the "Setup token" field, so a stranger who finds the URL first cannot claim the desk. Set it before you deploy. `vercel.json` plus `api/index.py` is the PostgreSQL (Neon) alternative; it has the same login and request-size protections but no server-side screenshot reader, so the browser reader is used there.
+**Public hosting.** Render (`render.yaml`, needs a paid instance for the persistent disk) and Fly.io (`fly.toml`) configs are included. Both run the SQLite server with a persistent disk. There is no setup token: whoever opens a brand-new deployment first creates the organizer password. Open the URL and set the password yourself straight after the deploy, before you share the link with anyone. `vercel.json` plus `api/index.py` is the PostgreSQL (Neon) alternative; it has the same login and request-size protections but no server-side screenshot reader, so the browser reader is used there.
 
 Results, roster, and password hash are stored in `war.sqlite3` (or the `DB_PATH` you set). Back this file up while the server is stopped. Screenshot files are never stored on the server.
 
@@ -30,7 +30,7 @@ Results, roster, and password hash are stored in `war.sqlite3` (or the `DB_PATH`
 
 **Put HTTPS in front.** The built-in server speaks plain HTTP, which is fine on a home network but not on the internet. Render and Fly provide HTTPS for you. On your own machine or VPS, use the bundled Caddy setup, which gets and renews a certificate automatically:
 
-`DOMAIN=desk.example.com SETUP_TOKEN=$(openssl rand -hex 16) docker compose -f docker-compose.yml -f docker-compose.https.yml up -d`
+`DOMAIN=desk.example.com docker compose -f docker-compose.yml -f docker-compose.https.yml up -d`
 
 **Tell the app how many proxies are in front (`TRUST_PROXY`).** Lockouts and rate limits are per visitor address. Behind a proxy every visitor would otherwise look identical, but trusting forwarded headers blindly would let anyone dodge the lockout by sending fake ones. So forwarded headers are ignored unless you set `TRUST_PROXY=1` (one proxy, as on Render, Fly, Caddy and Vercel; the supplied configs already set it). Leave it unset when people connect directly.
 

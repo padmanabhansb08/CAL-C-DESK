@@ -11,8 +11,8 @@ primary_region = "sin"
   DB_PATH = "/data/war.sqlite3"
   TRUST_PROXY = "1"
 
-# Before the first visit run:  fly secrets set SETUP_TOKEN=<long random value>
-# and enter it on the first-run screen to create the organizer password.
+# After the first deploy, open the app URL straight away and create the organizer password:
+# whoever reaches a new deployment first sets it.
 
 [http_service]
   internal_port = 8080

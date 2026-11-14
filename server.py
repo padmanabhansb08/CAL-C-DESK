@@ -1,5 +1,5 @@
 """FFK War Desk: one organizer, SQLite persistence, no API keys."""
-import base64, hmac, json, os, secrets, socket, sqlite3, threading, time
+import base64, gzip, hmac, json, os, secrets, socket, sqlite3, threading, time
 from contextlib import contextmanager
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
@@ -201,6 +201,9 @@ class Handler(SimpleHTTPRequestHandler):
         # self.headers is missing when the request line itself was malformed.
         for name, value in policy.security_headers(getattr(self, 'headers', None) or {}, getattr(self, 'path', '')):
             self.send_header(name, value)
+        cache = getattr(self, '_cache', None)
+        if cache:
+            self.send_header('Cache-Control', cache)
         renewed = getattr(self, '_renewed_cookie', None)
         if renewed:
             self.send_header('Set-Cookie', renewed)
@@ -283,7 +286,41 @@ class Handler(SimpleHTTPRequestHandler):
             if not self.authorized(): return self.reply(401, {'error': 'Please sign in.'})
             return self.reply(200, {'available': local_ocr.available(), 'scan': scanner() is not None, 'workers': scan_gate.workers})
         if self.path.startswith('/api/'): return self.reply(404, {'error': 'Not found'})
-        super().do_GET()
+        self.static()
+
+    # Pages, scripts and styles are sent compressed and revalidated on every load (a cheap 304 when unchanged);
+    # images and fonts under /assets never change under the same name, so browsers keep them for a week.
+    COMPRESSIBLE = {'.html', '.js', '.css', '.svg', '.json', '.txt'}
+    _gzipped = {}
+
+    def static(self):
+        route = self.path.split('?')[0]
+        target = Path(self.translate_path(route))
+        if target.is_dir():
+            target = target / 'index.html'
+        if not target.is_file():
+            return super().do_GET()
+        self._cache = 'public, max-age=604800' if route.startswith('/assets/') else 'no-cache'
+        if target.suffix.lower() not in self.COMPRESSIBLE or 'gzip' not in self.headers.get('Accept-Encoding', ''):
+            return super().do_GET()
+        info = target.stat()
+        etag = '"%x-%x-gz"' % (info.st_mtime_ns, info.st_size)
+        if self.headers.get('If-None-Match') == etag:
+            self.send_response(304)
+            self.send_header('ETag', etag)
+            return self.end_headers()
+        key = (str(target), info.st_mtime_ns, info.st_size)
+        body = self._gzipped.get(key)
+        if body is None:
+            body = self._gzipped[key] = gzip.compress(target.read_bytes(), 6)
+        self.send_response(200)
+        self.send_header('Content-Type', self.guess_type(str(target)))
+        self.send_header('Content-Encoding', 'gzip')
+        self.send_header('Vary', 'Accept-Encoding')
+        self.send_header('ETag', etag)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def health(self):
         try:

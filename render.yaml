@@ -21,7 +21,3 @@ services:
       # Render puts one proxy in front of the app. Without this, every visitor looks like the same address.
       - key: TRUST_PROXY
         value: "1"
-      # Needed once, to create the organizer password. Render generates it; read it under
-      # Environment in the dashboard, then enter it on the first-run screen.
-      - key: SETUP_TOKEN
-        generateValue: true
