@@ -6,7 +6,7 @@ const path=require('node:path');
 const {dep,launchOptions}=require('./deps.cjs');
 const {chromium}=dep('playwright');
 const publicRoot=path.resolve(__dirname,'../public');
-const fixture={teams:Array.from({length:24},(_,i)=>({id:'team-'+i,name:'FFK SQUAD '+(i+1),players:Array.from({length:4},(_,j)=>({id:`p-${i}-${j}`,name:`Player ${i+1}.${j+1}`}))})),matches:[]};
+const fixture={teams:Array.from({length:24},(_,i)=>({id:'team-'+i,name:'FFK SQUAD '+(i+1),players:Array.from({length:4},(_,j)=>({id:`p-${i}-${j}`,name:`Player ${i+1}.${j+1}`}))})),matches:[],war:{groups:{A:Array.from({length:12},(_,i)=>'team-'+i),B:[]},targets:{A:6,B:6,C:6},qualified:{},decisions:{},cs:{},csFormat:'page-playoff-v1'}};
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2H0AAAAASUVORK5CYII=','base64');
 let scanCalls=0,releaseScan;
 const server=http.createServer(async(req,res)=>{

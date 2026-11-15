@@ -4,24 +4,19 @@
   const sets=['A','B','C'];
   const playoffFormat='page-playoff-v1';
   const initial=()=>({groups:{A:[],B:[]},targets:{A:6,B:6,C:6},qualified:{},decisions:{},cs:{},csFormat:playoffFormat});
-  function members(w,set){return set==='C'?[...(w.qualified.A||[]),...(w.qualified.B||[])]:w.groups[set];}
+  function members(w,set){return set==='C'?[...(w.qualified?.A||[]),...(w.qualified?.B||[])]:(w.groups?.[set]||[]);}
   function matches(s,set){return s.matches.filter(m=>m.stage===set);}
   function established(s,set){return matches(s,set).length>0||!!s.war?.qualified?.[set];}
+  // The teams a set plays are only the ones its slot list and lobby screenshots gave it. The registered-teams
+  // list alone never decides who plays, so matches do not depend on the Teams page. Practice matches are read
+  // against the current set's teams too.
   function availableTeams(s,set){
-    if(!sets.includes(set))return s.teams;
-    const w=s.war||initial();
-    if(set==='C'||established(s,set)){const ids=members(w,set);return s.teams.filter(t=>ids.includes(t.id));}
-    const other=set==='A'?'B':'A',excluded=established(s,other)?w.groups[other]:[];
-    return s.teams.filter(t=>!excluded.includes(t.id));
+    const which=sets.includes(set)?set:'A',ids=members(s.war||initial(),which);
+    return s.teams.filter(t=>ids.includes(t.id));
   }
   // Teams to read screenshots against. Before a set has saved results, a suggested list of 12 (this week's
   // slot list) narrows the search; the pick lists still offer every available team for manual changes.
-  function scanTeams(s,set){
-    const pool=availableTeams(s,set);
-    if(!['A','B'].includes(set)||established(s,set))return pool;
-    const hinted=pool.filter(t=>(s.war?.groups?.[set]||[]).includes(t.id));
-    return hinted.length===12?hinted:pool;
-  }
+  function scanTeams(s,set){return availableTeams(s,set);}
   function registerResult(s,match){
     const set=match.stage;if(!sets.includes(set))throw Error('Choose Set A, Set B or Set C.');
     const w=s.war||initial(),ids=match.rows.map(row=>row.teamId);
@@ -164,5 +159,5 @@
     if(!await confirmAction({title:'Clear '+playoffLabels[key]+'?',message:'This clears its score and any later results that depend on it. Other opening-match results are kept.',accept:'Clear result',cancel:'Keep result'}))return false;
     return change(()=>clearCS(state.war,key),'Result cleared');
   };
-  window.warNew=async set=>{if(!allowed(set))return toast('Register 12 available teams, or confirm the semi-final qualifiers first.','error');if(draft)return toast('Finish or discard your current match draft before starting a new set match.','error');try{await loadModules('reader');}catch(e){return toast(e.message,'error');}go('upload');const stage=document.querySelector('#war-stage');if(stage)stage.value=set;};
+  window.warNew=async set=>{if(!allowed(set))return toast('Load the slot list and lobby screenshots for this set first.','error');if(draft)return toast('Finish or discard your current match draft before starting a new set match.','error');try{await loadModules('reader');}catch(e){return toast(e.message,'error');}go('upload');const stage=document.querySelector('#war-stage');if(stage)stage.value=set;};
 })(typeof window==='undefined'?globalThis:window);

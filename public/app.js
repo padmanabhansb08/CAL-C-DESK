@@ -296,7 +296,7 @@ function slotListForm(presetSet=''){
   modal(`<h2>${presetSet?'Load the set’s teams':'Load slots from the lobby'}</h2><p class="comfort-form-intro">Paste the slot list and add the room lobby screenshots. Each lobby slot gives that team its four players, so match screenshots are matched to the right team without checking names. A list line can be a team name ("1. TEAM ONE") or the four players ("1. P1, P2, P3, P4").</p>
     <form id="slot-form">${presetSet?`<input type="hidden" name="set" value="${presetSet}">`:'<label>These teams play in<select name="set"><option value="">No set yet</option><option value="A">The current set</option></select></label>'}
     <label>Slot list<textarea name="text" rows="7" placeholder="1. TEAM ONE&#10;2. P1, P2, P3, P4"></textarea></label>
-    <label>Lobby screenshots (optional when the list has players)<input type="file" name="files" accept="image/*" multiple></label>
+    <label>Lobby screenshots (optional when the list has players)<input type="file" name="files" accept="image/*,.zip,application/zip" multiple></label>
     <div id="slot-preview"></div>
     <div class="actions"><button type="button" onclick="closeModal()">Cancel</button><button class="primary" type="submit" id="slot-submit">Read lobby</button></div>
     <p id="slot-status" role="status"></p><p id="slot-error" class="error" role="alert"></p></form>`);
@@ -315,7 +315,8 @@ function slotListForm(presetSet=''){
       return saveSlots(slots.map(n=>({slot:n,name:form.querySelector(`[data-slot="${n}"][data-f="name"]`).value.trim(),
         players:[0,1,2,3].map(j=>form.querySelector(`[data-slot="${n}"][data-f="p${j}"]`).value.trim())})));
     }
-    const files=[...form.elements.files.files],list=readList(form.elements.text.value);
+    let files;try{files=await expandZipFiles([...form.elements.files.files]);}catch(err){return fail(err.message);}
+    const list=readList(form.elements.text.value);
     if(!files.length&&!Object.keys(list.players).length)return fail('Add the lobby screenshots, or put four players on each line of the slot list.');
     submit.disabled=true;const reads=[];
     try{
@@ -415,7 +416,7 @@ function applySubstitutes(row){if(!row.teamId)return;row.players.forEach((p,i)=>
 function redrawReview(){$('#review').innerHTML=review();bindReview();}
 
 
-function rematchDraft(){let matched=0;draft.rows.forEach(r=>{const team=state.teams.find(t=>t.id===r.teamId),result=WarOCR.matchTeam(r.players,team?[team]:state.teams,team?{trustedTeamId:team.id}:{});if(result.teamId){r.teamId=result.teamId;applySubstitutes(r);r.confirmed=false;matched+=r.players.filter(p=>p.playerId&&!p.isSubstitute).length;}});redrawReview();toast(matched+' player names matched to registered rosters.');}
+function rematchDraft(){let matched=0;draft.rows.forEach(r=>{const team=state.teams.find(t=>t.id===r.teamId),result=WarOCR.matchTeam(r.players,team?[team]:(typeof WarTournament==='undefined'?state.teams:WarTournament.scanTeams(state,draft.stage)),team?{trustedTeamId:team.id}:{});if(result.teamId){r.teamId=result.teamId;applySubstitutes(r);r.confirmed=false;matched+=r.players.filter(p=>p.playerId&&!p.isSubstitute).length;}});redrawReview();toast(matched+' player names matched to registered rosters.');}
 
 // 'confirmed', 'ready' (complete and every reading confident) or 'look' (needs the organizer's eyes).
 function rowStatus(r){
@@ -444,7 +445,7 @@ async function finalize(auto=false){
   if(draft.stage){try{WarTournament.registerResult(state,draft);}catch(e){return toast(e.message,'error');}}
   const rosterBefore=structuredClone(state.teams);
   const learnedNames=WarOCR.rememberAliases(state.teams,draft.rows);
-  const m=structuredClone(draft);m.rows=m.rows.filter(r=>!r.noResult);if(m.rows.length<12&&state.teams.length<=12)m.pool=state.teams.map(t=>t.id);m.rows.forEach(r=>{r.teamName=state.teams.find(t=>t.id===r.teamId).name;delete r.flags;delete r._read;delete r.hostTouched;r.players.forEach(p=>{delete p.ocrRegion;delete p.killEdited;delete p.evidenceCrop;delete p.identityEdited;});});m.created=new Date().toISOString();
+  const m=structuredClone(draft);m.rows=m.rows.filter(r=>!r.noResult);if(m.rows.length<12)m.pool=(typeof WarTournament==='undefined'?state.teams:WarTournament.availableTeams(state,draft.stage)).map(t=>t.id);m.rows.forEach(r=>{r.teamName=state.teams.find(t=>t.id===r.teamId).name;delete r.flags;delete r._read;delete r.hostTouched;r.players.forEach(p=>{delete p.ocrRegion;delete p.killEdited;delete p.evidenceCrop;delete p.identityEdited;});});m.created=new Date().toISOString();
   busy=true;state.matches.push(m);
   try{await save();}catch(e){state.matches.pop();state.teams=rosterBefore;if(warBefore===undefined)delete state.war;else state.war=warBefore;busy=false;toast(e.message,'error');return;}
   let message=(auto?'Saved automatically: all 12 teams read with confidence':'Verified match saved')+(learnedNames?' · '+learnedNames+' player name corrections remembered':'');
@@ -488,7 +489,7 @@ function openSource(i,region){
 }
 
 async function scan(skipConfirm=false){
-  if(state.teams.length<12)return toast('Register at least 12 teams before reading a full match.','error');
+  if((typeof WarTournament==='undefined'?state.teams:WarTournament.availableTeams(state,$('#war-stage')?.value||'A')).length<12)return toast('Load the slot list and lobby screenshots before reading a match.','error');
   const files=[...$('#screenshots').files];
   if(!files.length)return toast('Select your result screenshots first.','error');
   if(files.length>6)return toast('Use at most 6 screenshots per match.','error');

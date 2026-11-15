@@ -40,11 +40,9 @@ const server=http.createServer((req,res)=>{
     assert.equal(await page.locator('#slot-form input[name=set]').inputValue(),'A','N opens the slot list and lobby step for the set');
     assert.equal(await page.locator('#slot-form select').count(),0,'Loading the set asks no set question');
     await page.evaluate(()=>closeModal());
-    await page.getByRole('button',{name:'Use registered teams',exact:true}).click();
+    assert.equal(await page.getByRole('button',{name:'Use registered teams',exact:true}).count(),0,'No shortcut to registered teams: the set comes only from its slot list');
     assert.equal(await page.locator('.guide-group').count(),0,'No team allocation screen');
-    assert.equal(remote.war,undefined,'Opening intake must not assign teams');
-    assert.equal(await page.locator('#war-stage').inputValue(),'A');assert.equal(await page.locator('#match-name').inputValue(),'Set A · Match 1');
-    assert.deepEqual(await page.locator('#war-stage option').evaluateAll(o=>o.map(x=>x.value)),['','A'],'Only the current set and practice are offered');
+    assert.equal(remote.war,undefined,'Opening the set must not assign teams');
     await page.getByRole('button',{name:'Tournament',exact:true}).click();
     // Teams loaded and one match saved: the next action is match 2 and the standings are on the page.
     remote.war={groups:{A:remote.teams.slice(0,12).map(t=>t.id),B:[]},targets:{A:6,B:6,C:6},qualified:{},decisions:{},cs:{},csFormat:'page-playoff-v1'};

@@ -18,7 +18,7 @@
   }
   function forget(){lastDraftJSON='';try{localStorage.removeItem(draftKey);}catch{}}
   window.clearDraftAfterWarReset=function(){forget();pendingFiles=[];clearUploadPreviews();lastReviewedDraft='';reviewMode='pending';};
-  const outsideSet=row=>!!(draft?.stage&&row.teamId&&window.WarTournament&&!WarTournament.availableTeams(state,draft.stage).some(t=>t.id===row.teamId));
+  const outsideSet=row=>!!(row.teamId&&window.WarTournament&&!WarTournament.availableTeams(state,draft?.stage).some(t=>t.id===row.teamId));
   function valid(row){if(row.noResult)return true;const team=state.teams.find(t=>t.id===row.teamId);return !!team&&!outsideSet(row)&&row.players.length===4&&row.players.every(p=>p.playerId&&(p.isSubstitute||team.players.some(x=>x.id===p.playerId))&&p.name.trim()&&Number.isInteger(p.kills)&&p.kills>=0&&p.kills<=99)&&new Set(row.players.map(p=>p.playerId)).size===4&&!draft.rows.some(r=>r!==row&&r.teamId===row.teamId);}
   function cropMarkup(row,index){
     const source=images.find(s=>s.rows?.some(r=>r.placement===row.placement&&r.players[index]?.ocrRegion));
@@ -58,7 +58,7 @@
       <details class="panel intake-panel comfort-intake" ${draft?'':'open'}><summary>${draft?'Match setup & screenshots':'Set up this match'}</summary>
       <p class="comfort-intake-intro">Choose the tournament set and map, then add the final result screenshots.</p>
       <div class="form-grid comfort-match-fields">${stagePicker(draft?.stage||'')}<label>Match name<input id="match-name" maxlength="70" value="${esc(draft?.name||'Match '+(state.matches.length+1))}" placeholder="For example, Set A · Match 1"></label><label>Map<select id="match-map" aria-label="Map played in this match">${MAPS.map(map=>`<option ${draft?.map===map?'selected':''}>${map}</option>`).join('')}</select></label></div>      <div class="comfort-set-context" id="comfort-set-context" role="status"></div>
-      <div class="dropzone" id="dropzone"><label for="screenshots" class="upload-picker"><span class="upload-symbol">${uiIcon('upload_file',{size:'lg'})}</span><strong>Add your match screenshots</strong><span>Drop images here or click to choose</span></label><p class="comfort-upload-help">Cover all 12 placements. Overlapping screenshots are okay.</p><input id="screenshots" class="native-file-input" aria-label="Result screenshots" type="file" accept="image/png,image/jpeg,image/webp" multiple ${busy?'disabled':''}><p id="file-summary" class="caption"></p><div id="selected-previews" class="selected-previews" aria-label="Selected screenshot previews" hidden></div></div>
+      <div class="dropzone" id="dropzone"><label for="screenshots" class="upload-picker"><span class="upload-symbol">${uiIcon('upload_file',{size:'lg'})}</span><strong>Add your match screenshots</strong><span>Drop images here or click to choose</span></label><p class="comfort-upload-help">Cover all 12 placements. Overlapping screenshots are okay.</p><input id="screenshots" class="native-file-input" aria-label="Result screenshots" type="file" accept="image/png,image/jpeg,image/webp,.zip,application/zip" multiple ${busy?'disabled':''}><p id="file-summary" class="caption"></p><div id="selected-previews" class="selected-previews" aria-label="Selected screenshot previews" hidden></div></div>
       <div class="actions comfort-intake-actions"><button type="button" id="scan" class="primary brand-main-action" disabled>Read screenshots →</button></div><p class="comfort-file-status" id="comfort-file-status" aria-live="polite"></p>
       <div class="comfort-manual-path"><span>No screenshots?</span><button type="button" id="manual" class="plain-action comfort-manual" ${busy?'disabled':''}>Enter results by hand</button></div>
       <p id="ocr-status" role="status"></p><progress id="ocr-progress" max="1" value="0" hidden></progress></details>
@@ -157,7 +157,7 @@
     const s=stateOf(r),team=teamOf(r),sum=rowSum(r),open=s!=='confirmed';
     const taken=new Set(draft.rows.filter(o=>o!==r&&o.confirmed&&o.teamId).map(o=>o.teamId));
     // A tournament set only offers its own teams, on every render (typing kills rebuilds this header).
-    const allowed=draft.stage&&window.WarTournament?new Set(WarTournament.availableTeams(state,draft.stage).map(t=>t.id)):null;
+    const allowed=window.WarTournament?new Set(WarTournament.availableTeams(state,draft?.stage).map(t=>t.id)):null;
     const teamOptions=state.teams.filter(t=>(!taken.has(t.id)&&(!allowed||allowed.has(t.id)))||t.id===r.teamId).map(t=>`<option value="${t.id}" ${r.teamId===t.id?'selected':''}>${esc(shortName(t.name))}</option>`).join('');
     return `<div class="desk-row-head">
       <span class="desk-place">#${r.placement}</span>
@@ -325,11 +325,13 @@
         });
       };
       const setSelection=files=>{const transfer=new DataTransfer();files.forEach(file=>transfer.items.add(file));input.files=transfer.files;};
-      const addFiles=files=>{
+      // A .zip of screenshots is opened here, so its pictures count one by one toward the six per match.
+      const addFiles=async files=>{
         if(busy){setSelection(pendingFiles);return;}
-        const combined=[...pendingFiles,...files];
-        if(combined.length>6||files.some(file=>!(['image/png','image/jpeg','image/webp'].includes(file.type)||(!file.type&&/\.(png|jpe?g|webp)$/i.test(file.name)))||file.size>15*1024*1024)){
-          setSelection(pendingFiles);return toast('You can add up to 6 PNG, JPG or WebP images, each smaller than 15 MB. Remove an image to make room.','error');
+        let picked;try{picked=await expandZipFiles(files);}catch(err){setSelection(pendingFiles);return toast(err.message,'error');}
+        const combined=[...pendingFiles,...picked];
+        if(combined.length>6||picked.some(file=>!(['image/png','image/jpeg','image/webp'].includes(file.type)||(!file.type&&/\.(png|jpe?g|webp)$/i.test(file.name)))||file.size>15*1024*1024)){
+          setSelection(pendingFiles);return toast('You can add up to 6 PNG, JPG or WebP images to a match (a zip counts each picture inside it), each smaller than 15 MB. Remove an image to make room.','error');
         }
         setSelection(combined);summarize();uploadStatus();
       };

@@ -5,7 +5,7 @@
 // Checks that need an optional dependency (rapidocr, playwright...) report SKIP instead of failing.
 const {spawnSync}=require('node:child_process'),path=require('node:path');
 const python=process.env.PYTHON||(process.platform==='win32'?'python':'python3');
-const logic=['check-comfort','check-graphs','check-overall','check-scoring','check-scoring-fuzz','check-workspace','check-tournament','check-set-membership','check-ocr-batch','check-ocr-scan','check-ram-ocr'];
+const logic=['check-zip','check-comfort','check-graphs','check-overall','check-scoring','check-scoring-fuzz','check-workspace','check-tournament','check-set-membership','check-ocr-batch','check-ocr-scan','check-ram-ocr'];
 const browser=['check-comfort-forms','check-scan-progress','check-comfort-browser','check-ocr-learning','check-brand-render','check-audit-fixes','check-host-stages','check-frontend-recovery'];
 const pythonChecks=['check-default-rosters','check-match-deletion','check-tournament-locks','check-security-policy','check-validation','check-ops','check-postgres','check-ocr-reasoning','check-ocr-tuning','check-ocr-accuracy','check-lobby','check-wheel','check-backup','check-static'];
 const jobs=[...logic.map(n=>[n,'node',[path.join(__dirname,n+'.cjs')]]),...pythonChecks.map(n=>[n,python,[path.join(__dirname,n+'.py')]])];

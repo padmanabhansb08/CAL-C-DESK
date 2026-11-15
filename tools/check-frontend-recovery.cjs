@@ -4,7 +4,7 @@ const {dep,launchOptions}=require('./deps.cjs'),{chromium}=dep('playwright');
 const root=path.resolve(__dirname,'../public');
 const teams=Array.from({length:12},(_,i)=>({id:'t'+i,name:'Team '+i,players:Array.from({length:4},(_,j)=>({id:`p${i}-${j}`,name:`Player ${i}.${j}`}))}));
 const match=(id,name,map)=>({id,name,map,created:'2026-10-29T00:00:00Z',rows:teams.map((t,i)=>({teamId:t.id,teamName:t.name,placement:i+1,confirmed:true,adjustments:[],players:t.players.map(p=>({playerId:p.id,name:p.name,kills:1}))}))});
-const fixture={teams,matches:[match('opening','Opening round','Bermuda'),match('evening','Evening game','Purgatory')]};
+const fixture={teams,war:{groups:{A:teams.map(t=>t.id),B:[]},targets:{A:6,B:6,C:6},qualified:{},decisions:{},cs:{},csFormat:'page-playoff-v1'},matches:[match('opening','Opening round','Bermuda'),match('evening','Evening game','Purgatory')]};
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost'),reply=value=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value));};
  if(url.pathname==='/api/session')return reply({authenticated:true});

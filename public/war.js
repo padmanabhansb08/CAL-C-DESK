@@ -41,8 +41,7 @@
   function status(){
     const p=progress(state),ok=loaded();
     if(!ok){
-      const skip=p.played===0&&WarTournament.availableTeams(state,SET).length>=12?action('Use registered teams',`warNew('${SET}')`):'';
-      return {meta:'Step 1 of 2 · load the slot list and lobby screenshots',action:skip+action('Load teams',`slotListForm('${SET}')`,true)};
+      return {meta:'Step 1 of 2 · load the slot list and lobby screenshots',action:action('Load teams',`slotListForm('${SET}')`,true)};
     }
     if(p.locked)return {meta:`${p.played} of ${p.target} matches played · locked`,action:null};
     if(p.played>=p.target)return {meta:`All ${p.target} matches played · final standings`,action:action('Start a new set',"comfortResetWar()",true)};

@@ -68,7 +68,8 @@ async function run(){
     await page.getByRole('button',{name:'Save roster',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('#modal').open);
     assert.equal(await page.evaluate(()=>state.teams[0].name),'FFK Retry Team','Retry should save the edited team');
     await page.locator('.nav').getByRole('button',{name:'Tournament'}).click();
-    await page.getByRole('button',{name:'Use registered teams'}).click();
+    // The set's 12 teams come from its slot list and lobby (here: the first 12 teams), never from the registered list alone.
+    await page.evaluate(async()=>{const war={...WarTournament.initial(),groups:{A:state.teams.slice(0,12).map(t=>t.id),B:[]}};await api('state',{...state,war});state=await api('state');render();await warNew('A');});
     assert.equal(await page.locator('#war-stage').inputValue(),'A');
     assert.equal(await page.locator('#match-map').inputValue(),'Bermuda');
     for(const [number,map] of [[2,'NexTerra'],[3,'Purgatory'],[4,'Kalahari'],[5,'Solara'],[6,'Bermuda']]){
@@ -109,7 +110,7 @@ async function run(){
         await page.evaluate(()=>{draft.rows[0].confirmed=true;redrawReview();});
       }
       await row.locator('[data-team]').selectOption('team-'+i);
-      if(i===0)assert(await row.locator('[data-team] option[value="team-20"]').evaluate(el=>!el.disabled&&!el.hidden),'First result should allow any registered team');
+      if(i===0)assert.equal(await row.locator('[data-team] option[value="team-20"]').count(),0,'A set result offers only the set’s own teams, not every registered team');
       for(let j=0;j<4;j++){
         await row.locator('[data-player="'+i+','+j+'"]').selectOption('player-'+i+'-'+j);
         await row.locator('[data-kills="'+i+','+j+'"]').fill(String(i===0?1:0));
