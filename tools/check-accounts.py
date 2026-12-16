@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -61,6 +62,10 @@ def free_port():
 class Client:
     def __init__(self, port):
         self.port, self.cookies = port, {}
+
+    def page(self, path):
+        with urllib.request.urlopen(f'http://127.0.0.1:{self.port}{path}', timeout=10) as r:
+            return r.status
 
     def call(self, path, body=None, headers=None):
         conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=30)
@@ -152,6 +157,18 @@ def run(database_url):
             assert status == 302 and done['location'] == '/', done
             assert google.call('/api/session')[1]['email'] == BEN
             assert Client(port).call('/auth/callback?code=good-code')[1]['location'].startswith('/#auth_error=')
+
+            assert Client(port).call('/api/account/delete', {'email': BEN})[0] == 401
+            assert ben.call('/api/account/delete', {'email': ASHA})[0] == 400, 'the typed email must be their own'
+            assert ben.call('/api/state')[1]['teams'], 'a refused delete erases nothing'
+            kept = dict(ben.cookies)
+            assert ben.call('/api/account/delete', {'email': BEN})[0] == 200
+            ben.cookies = kept
+            assert ben.call('/api/state')[0] == 401, 'every sign-in ends'
+            assert screen.call('/api/host/state', headers={'X-Host-Key': ben_key})[0] == 401, 'and the host link'
+            assert asha.call('/api/state')[1]['teams'], 'other accounts are untouched'
+            for legal in ('/privacy.html', '/terms.html'):
+                assert stranger.page(legal) == 200, legal
 
             old = dict(asha.cookies)
             assert asha.call('/api/logout', {})[0] == 200

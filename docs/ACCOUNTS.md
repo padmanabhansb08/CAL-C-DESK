@@ -40,6 +40,12 @@ as files on the server and need a persistent disk.
 - There is no billing yet: every confirmed account has full access.
 - Screenshot reading needs real processor power; a free server is far too slow for paying customers.
 
+## Privacy, terms and account deletion
+
+`/privacy.html` and `/terms.html` are drafts: have them checked for your country before charging anyone. Set
+`CONTACT_EMAIL` to show your support address on them. Customers delete their own account under **Account**; with
+`DATABASE_URL` set this removes their Supabase login too.
+
 ## Two designs
 
 Everyone sees the general War Desk design. The FFK Prasanth design (artwork, colours, links, exports, stream screens) appears only for the owner account, recognised by its confirmed email. To give another address the FFK design, set `FFK_OWNER_SHA256` to the SHA-256 of that email in lower case. Without accounts (password mode), set `BRAND=ffk`.

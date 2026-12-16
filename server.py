@@ -338,6 +338,18 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(400, {'error': str(error)})
         return self.reply(404, {'error': 'Not found'})
 
+    def delete_account(self, data):
+        if not self.authorized():
+            return self.reply(401, {'error': 'Please sign in.'})
+        typed = data.get('email', '')
+        if not isinstance(typed, str) or typed.strip().lower() != self.email.lower():
+            return self.reply(400, {'error': 'Type your account email exactly to confirm.'})
+        removed = accounts.delete_account(DB, account.owner)
+        stored_designs.pop(account.owner, None)
+        self._renewed_cookie = None
+        log.info('account deleted id=%s login_removed=%s', account.owner, removed)
+        return self.reply(200, {'ok': True, 'loginRemoved': removed}, policy.session_cookie('', self.headers, 0))
+
     def authorized(self):
         token = self.cookies().get('ffk', '')
         if accounts.enabled():
@@ -408,7 +420,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if get('brand') != design:
                     put('brand', design)
                 stored_designs[account.owner] = design
-            return self.reply(200, {'brand': design, 'accounts': True, 'google': accounts.google_enabled(), 'authenticated': signed_in, 'setup': False,
+            return self.reply(200, {'brand': design, 'contact': os.environ.get('CONTACT_EMAIL', ''), 'accounts': True, 'google': accounts.google_enabled(), 'authenticated': signed_in, 'setup': False,
                                     **({'email': self.email, 'accountId': account.owner, 'databaseId': account.owner,
                                         'persistentStorage': bool(accounts.postgres_url()) or storage_persistent()} if signed_in else {})})
         if self.path == '/api/session':
@@ -510,6 +522,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(400, {'error': 'Invalid request'})
         if not isinstance(data, dict):
             return self.reply(400, {'error': 'Invalid request'})
+        if accounts.enabled() and self.path == '/api/account/delete':
+            return self.delete_account(data)
         if accounts.enabled() and self.path.startswith('/api/account/'):
             return self.account_post(data)
         if self.path == '/api/login':

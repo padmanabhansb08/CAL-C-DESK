@@ -338,3 +338,8 @@ dialog button { border-radius: var(--r-sm) !important; }
 .account-links{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:16px}
 .shell.comfort-shell button.account-link,.account-link{background:transparent;border:0;padding:6px 0;color:var(--c-text-2);text-decoration:underline;min-height:40px}
 .login-panel .account-show input[type=checkbox]{all:revert;width:18px;height:18px;margin:0;accent-color:var(--c-red)}
+.account-legal{color:var(--c-text-3);font-size:13px;margin:12px 0}
+.account-legal a{color:var(--c-text-2)}
+.account-delete{margin-top:18px}
+.account-delete summary{cursor:pointer;color:var(--c-red-text);min-height:40px}
+.account-delete input{width:100%;margin:6px 0 10px}

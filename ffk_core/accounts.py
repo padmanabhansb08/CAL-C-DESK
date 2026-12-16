@@ -323,6 +323,30 @@ def session_renew(main_db, token, expires):
     return _sessions(main_db, 'UPDATE account_sessions SET expires=? WHERE token_hash=?', (expires, policy.hash_token(token)))[1] == 1
 
 
+def delete_account(main_db, owner):
+    """Erase one account: its tournament, its sign-ins and, with DATABASE_URL, its Supabase login too.
+
+    Returns True when the login itself was removed."""
+    if not OWNER.match(owner):
+        raise ValueError('Unknown account')
+    removed = False
+    if postgres_url():
+        with _postgres() as cursor:  # one transaction: all of it goes, or none
+            cursor.execute('BEGIN')
+            cursor.execute('DELETE FROM ffk_settings WHERE owner=%s', (owner,))
+            cursor.execute('DELETE FROM ffk_sessions WHERE owner=%s', (owner,))
+            cursor.execute("SELECT to_regclass('auth.users')")
+            if cursor.fetchone()[0]:
+                cursor.execute('DELETE FROM auth.users WHERE id=%s', (owner,))
+                removed = True
+    else:
+        workspace_path(main_db, owner).unlink(missing_ok=True)
+        _sessions(main_db, 'DELETE FROM account_sessions WHERE owner=?', (owner,))
+    for hashed in [key for key, (row, _) in list(_found.items()) if row[0] == owner]:
+        _found.pop(hashed, None)
+    return removed
+
+
 def session_delete(main_db, token):
     _sessions(main_db, 'DELETE FROM account_sessions WHERE token_hash=?', (policy.hash_token(token),))
     _found.pop(policy.hash_token(token), None)

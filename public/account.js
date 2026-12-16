@@ -10,6 +10,29 @@ function claimBrowser(accountId){
   }catch{}
 }
 
+// The signed-in account: who it is, the two policies, and deleting it for good.
+function openAccount(){
+  modal(`<div class="panel-head"><h2>Account</h2><button type="button" onclick="closeModal()">Close</button></div>
+    <p>Signed in as <strong>${esc(window.accountEmail)}</strong></p><p class="account-legal"><a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a></p>
+    <details class="account-delete"><summary>Delete my account</summary>
+      <p>This permanently erases your teams, matches and results, and signs you out everywhere. It cannot be undone. To keep a copy, download a backup first.</p>
+      <form id="delete-account"><label for="delete-email">Type your email to confirm</label><input id="delete-email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+        <p id="delete-error" class="login-error" role="alert"></p><button type="submit" class="danger">Delete account permanently</button></form></details>`);
+  $('#delete-account').onsubmit=async e=>{
+    e.preventDefault();const button=e.target.querySelector('[type=submit]');button.disabled=true;
+    try{
+      const reply=await api('account/delete',{email:$('#delete-email').value});
+      clearBrowserData();draft=null;
+      closeModal();
+      $('#app').innerHTML=`<main class="auth"><h1>Account deleted</h1><p>Your tournament data has been erased.${reply.loginRemoved?'':' Your sign-in details are still held; ask us to remove them.'}</p><button type="button" onclick="location.reload()">Done</button></main>`;
+    }catch(error){$('#delete-error').textContent=error.message;button.disabled=false;}
+  };
+}
+function clearBrowserData(){
+  try{Object.keys(localStorage).filter(k=>k.startsWith('ffk-')).forEach(k=>localStorage.removeItem(k));}catch{}
+  try{indexedDB.deleteDatabase('ffk-reviewed-ocr');}catch{}
+}
+
 function accountAuth(session){
   // Links from Supabase emails and failed Google sign-ins come back with details after the "#".
   const back=new URLSearchParams(location.hash.slice(1));
@@ -35,9 +58,11 @@ function accountAuth(session){
           ${m.password?`<label for="account-password" class="field-label">${mode==='signin'?'Password':'Password (at least 10 characters)'}</label><input id="account-password" type="password" autocomplete="${m.password}" autocapitalize="none" autocorrect="off" spellcheck="false" required ${mode==='signin'?'':'minlength="10"'}><label class="account-show"><input type="checkbox" id="account-show"> Show password</label>`:''}
           <p id="login-error" class="login-error" role="alert"></p>
           <p class="account-note" role="status">${esc(message)}</p>
+          ${mode==='signup'?'<p class="account-legal">By creating an account you agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>':''}
           <button class="primary login-submit" type="submit">${m.action}</button>
         </form>
         <p class="account-links">${mode==='signin'?link('signup','Create an account')+link('reset','Forgot password?'):link('signin','Back to sign in')}</p>
+        <p class="account-legal"><a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a></p>
       </section></main>`;
     const form=$('#account-form'),submit=form.querySelector('[type=submit]'),field=$('#account-password');
     document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{email=$('#account-email')?.value||email;show(b.dataset.mode);});
