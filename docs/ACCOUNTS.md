@@ -1,0 +1,41 @@
+# Customer accounts (email and Google sign-in)
+
+With the settings below, each customer signs in with email or Google and gets a private, separate tournament.
+Without them the desk keeps its single organizer password.
+
+## 1. Create a Supabase project
+At https://supabase.com create a project (choose a region near your server, e.g. Singapore).
+
+## 2. Set the addresses
+Authentication → URL Configuration:
+- **Site URL**: your desk's address, e.g. `https://your-desk.onrender.com`
+- **Redirect URLs**: add that address followed by `/**`
+
+Authentication → Providers → Email: keep **Confirm email** on.
+Authentication → Policies (password): set the minimum length to 10.
+
+## 3. Google sign-in
+1. In Google Cloud Console create an OAuth client ID (type: Web application).
+2. Add the **Callback URL** shown in Supabase under Authentication → Providers → Google as an authorised redirect URI.
+3. Paste the client ID and secret into that Supabase provider and enable it.
+
+To hide the Google button until this is done, set `GOOGLE_SIGN_IN=0`.
+
+## 4. Environment variables on your host
+| Name | Value |
+|---|---|
+| `SUPABASE_URL` | Project Settings → API → Project URL |
+| `SUPABASE_ANON_KEY` | Project Settings → API → anon / publishable key |
+| `DATABASE_URL` | Connect → **Session pooler** connection string, with your database password |
+| `PUBLIC_URL` | your desk's address (not needed on Render) |
+| `TRUST_PROXY` | `1` behind a host's proxy |
+
+`DATABASE_URL` keeps accounts' tournaments in Supabase, so redeploys no longer erase them. Without it they are saved
+as files on the server and need a persistent disk.
+
+## Before charging customers
+- Supabase's built-in email sender is only for testing and allows very few messages an hour. Add your own SMTP
+  provider under Authentication → Emails.
+- The screens and graphics still carry the FFK Prasanth name and artwork.
+- There is no billing yet: every confirmed account has full access.
+- Screenshot reading needs real processor power; a free server is far too slow for paying customers.

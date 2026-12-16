@@ -1,0 +1,58 @@
+/* Sign-in screen for customer accounts (email or Google). Shown only when the server has accounts switched on. */
+
+// Drafts and the offline copy stay in this browser: clear them when a different account signs in on it,
+// so one customer is never shown, or offered to restore, another's tournament.
+function claimBrowser(accountId){
+  try{
+    if(localStorage.getItem('ffk-account')===accountId)return;
+    Object.keys(localStorage).filter(k=>k.startsWith('ffk-')).forEach(k=>localStorage.removeItem(k));
+    localStorage.setItem('ffk-account',accountId);
+  }catch{}
+}
+
+function accountAuth(session){
+  // Links from Supabase emails and failed Google sign-ins come back with details after the "#".
+  const back=new URLSearchParams(location.hash.slice(1));
+  const recovery=back.get('type')==='recovery'?back.get('access_token'):null;
+  const notice=back.get('auth_error')||back.get('error_description')||(back.get('type')==='signup'?'Email confirmed. Sign in to continue.':'');
+  if(location.hash)history.replaceState(null,'',location.pathname);
+  const MODES={
+    signin:{title:'Sign in',action:'Sign in',password:'current-password'},
+    signup:{title:'Create your account',action:'Create account',password:'new-password'},
+    reset:{title:'Reset your password',action:'Send reset link'},
+    'new-password':{title:'Choose a new password',action:'Save password',password:'new-password'}
+  };
+  let email='';
+  const show=(mode,message='')=>{
+    const m=MODES[mode],link=(to,text)=>`<button type="button" class="account-link" data-mode="${to}">${text}</button>`;
+    $('#app').innerHTML=`<main class="login">
+      <section class="login-brand"><img class="login-badge" src="assets/mascot-badge.png" alt="" width="508" height="424"><p class="login-wordmark">FFK War Desk</p><p class="login-tagline">Results, standings and exports for your Free Fire tournaments.</p></section>
+      <section class="login-panel" aria-labelledby="login-heading">
+        <h1 id="login-heading">${m.title}</h1>
+        ${session.google&&(mode==='signin'||mode==='signup')?'<a class="account-google" href="/auth/google">Continue with Google</a><p class="account-or">or use your email</p>':''}
+        <form id="account-form" novalidate>
+          ${mode!=='new-password'?`<label for="account-email" class="field-label">Email</label><input id="account-email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required value="${esc(email)}">`:''}
+          ${m.password?`<label for="account-password" class="field-label">${mode==='signin'?'Password':'Password (at least 10 characters)'}</label><input id="account-password" type="password" autocomplete="${m.password}" autocapitalize="none" autocorrect="off" spellcheck="false" required ${mode==='signin'?'':'minlength="10"'}><label class="account-show"><input type="checkbox" id="account-show"> Show password</label>`:''}
+          <p id="login-error" class="login-error" role="alert"></p>
+          <p class="account-note" role="status">${esc(message)}</p>
+          <button class="primary login-submit" type="submit">${m.action}</button>
+        </form>
+        <p class="account-links">${mode==='signin'?link('signup','Create an account')+link('reset','Forgot password?'):link('signin','Back to sign in')}</p>
+      </section></main>`;
+    const form=$('#account-form'),submit=form.querySelector('[type=submit]'),field=$('#account-password');
+    document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{email=$('#account-email')?.value||email;show(b.dataset.mode);});
+    if(field)$('#account-show').onchange=e=>{field.type=e.target.checked?'text':'password';};
+    form.onsubmit=async e=>{
+      e.preventDefault();$('#login-error').textContent='';
+      if(!form.reportValidity())return;
+      email=$('#account-email')?.value.trim()||email;
+      submit.disabled=true;
+      try{
+        const reply=await api('account/'+mode,{email,password:field?.value||'',...(mode==='new-password'?{token:recovery}:{})});
+        if(mode==='signin')return await init();
+        show('signin',reply.message);
+      }catch(error){$('#login-error').textContent=error.message;submit.disabled=false;}
+    };
+  };
+  show(recovery?'new-password':'signin',notice);
+}

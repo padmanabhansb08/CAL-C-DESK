@@ -1,0 +1,169 @@
+"""Customer accounts against a stand-in Supabase: sign-up, sign-in, Google, and above all that one account can never
+read or change another's tournament. Runs on per-account SQLite files, and on Postgres too when DATABASE_URL is set."""
+import http.client
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+ROOT = Path(__file__).resolve().parent.parent
+RUN = uuid.uuid4().hex[:8]
+USERS = {f'{name}-{RUN}@example.com': {'id': str(uuid.uuid4()), 'password': 'correct-horse-battery', 'confirmed': name != 'new'}
+         for name in ('asha', 'ben', 'new')}
+ASHA, BEN, NEW = USERS
+
+
+class Supabase(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status, body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def user(self, email):
+        u = USERS[email]
+        return {'id': u['id'], 'email': email, 'email_confirmed_at': '2026-01-01' if u['confirmed'] else None}
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or b'{}')
+        url = urlparse(self.path)
+        grant = parse_qs(url.query).get('grant_type', [''])[0]
+        if grant == 'pkce':
+            ok = body.get('auth_code') == 'good-code' and body.get('code_verifier')
+            return self.reply(200, {'user': self.user(BEN)}) if ok else self.reply(400, {'msg': 'bad code'})
+        if grant == 'password':
+            u = USERS.get(body.get('email'))
+            if not u or u['password'] != body.get('password'):
+                return self.reply(400, {'error_description': 'Invalid login credentials'})
+            return self.reply(200, {'user': self.user(body['email'])})
+        return self.reply(200, {})
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+class Client:
+    def __init__(self, port):
+        self.port, self.cookies = port, {}
+
+    def call(self, path, body=None, headers=None):
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=30)
+        sent = {'Content-Type': 'application/json', 'Cookie': '; '.join(f'{k}={v}' for k, v in self.cookies.items()), **(headers or {})}
+        conn.request('POST' if body is not None else 'GET', path, None if body is None else json.dumps(body), sent)
+        r = conn.getresponse()
+        data = r.read()
+        for name, value in r.getheaders():
+            if name.lower() == 'set-cookie':
+                key, _, rest = value.partition('=')
+                self.cookies[key] = rest.split(';')[0]
+        location = r.getheader('Location')
+        if location:
+            conn.close()
+            return r.status, {'location': location}
+        conn.close()
+        try:
+            return r.status, json.loads(data or b'{}')
+        except ValueError:
+            return r.status, {'location': location}
+
+
+def run(database_url):
+    fake = ThreadingHTTPServer(('127.0.0.1', 0), Supabase)
+    threading.Thread(target=fake.serve_forever, daemon=True).start()
+    port = free_port()
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**os.environ, 'DB_PATH': str(Path(tmp) / 'main.sqlite3'), 'PORT': str(port), 'BACKUP_HOURS': '0',
+               'FFK_RELAUNCHED': '1', 'PYTHONUTF8': '1', 'DATABASE_URL': database_url,
+               'SUPABASE_URL': f'http://127.0.0.1:{fake.server_port}', 'SUPABASE_ANON_KEY': 'anon'}
+        proc = subprocess.Popen([sys.executable, str(ROOT / 'server.py')], cwd=ROOT, env=env,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            asha, ben, stranger = Client(port), Client(port), Client(port)
+            for _ in range(100):
+                try:
+                    if stranger.call('/health')[0] == 200:
+                        break
+                except OSError:
+                    time.sleep(0.2)
+            else:
+                raise AssertionError('server did not start')
+
+            status, session = stranger.call('/api/session')
+            assert session['accounts'] and not session['authenticated'], session
+            assert stranger.call('/api/state')[0] == 401
+            assert stranger.call('/api/login', {'password': 'a-long-password'})[0] == 404, 'the single-password door is closed'
+            assert stranger.call('/api/account/signup', {'email': NEW, 'password': 'short'})[0] == 400
+            assert stranger.call('/api/account/signup', {'email': NEW, 'password': 'correct-horse-battery'})[0] == 200
+            status, refused = stranger.call('/api/account/signin', {'email': NEW, 'password': 'correct-horse-battery'})
+            assert status == 400 and 'Confirm your email' in refused['error'], refused
+            assert stranger.call('/api/account/signin', {'email': ASHA, 'password': 'wrong-password'})[0] == 400
+
+            assert asha.call('/api/account/signin', {'email': ASHA, 'password': 'correct-horse-battery'})[0] == 200
+            assert ben.call('/api/account/signin', {'email': BEN, 'password': 'correct-horse-battery'})[0] == 200
+            assert asha.call('/api/session')[1]['email'] == ASHA
+            assert asha.call('/api/state')[1] == {'teams': [], 'matches': []}, 'a new account starts empty'
+
+            team = {'id': 'team-asha', 'name': 'ASHA SQUAD', 'players': [{'id': f'p{i}', 'name': f'P{i}'} for i in range(4)]}
+            status, saved = asha.call('/api/state', {'teams': [team], 'matches': []})
+            assert status == 200, saved
+            assert asha.call('/api/state')[1]['teams'][0]['name'] == 'ASHA SQUAD'
+            assert ben.call('/api/state')[1]['teams'] == [], 'another account sees nothing of it'
+            assert ben.call('/api/backup')[1]['state']['teams'] == []
+
+            asha_key = asha.call('/api/host/access', {})[1]['key']
+            ben_key = ben.call('/api/host/access', {})[1]['key']
+            screen = Client(port)
+            assert screen.call('/api/host/state', headers={'X-Host-Key': asha_key})[1]['teams'][0]['name'] == 'ASHA SQUAD'
+            assert screen.call('/api/host/state', headers={'X-Host-Key': ben_key})[1]['teams'] == []
+            forged = asha_key.split('.')[0] + '.' + ben_key.split('.')[1]
+            assert screen.call('/api/host/state', headers={'X-Host-Key': forged})[0] == 401, 'a key opens only its own workspace'
+            assert screen.call('/api/host/state', headers={'X-Host-Key': '../../x.y'})[0] == 401
+            assert screen.call('/api/state', headers={'X-Host-Key': asha_key})[0] == 401, 'a host link cannot open the desk'
+
+            google = Client(port)
+            status, start = google.call('/auth/google')
+            assert status == 302 and 'code_challenge=' in start['location'] and google.cookies['ffk_pkce'], start
+            status, done = google.call('/auth/callback?code=good-code')
+            assert status == 302 and done['location'] == '/', done
+            assert google.call('/api/session')[1]['email'] == BEN
+            assert Client(port).call('/auth/callback?code=good-code')[1]['location'].startswith('/#auth_error=')
+
+            old = dict(asha.cookies)
+            assert asha.call('/api/logout', {})[0] == 200
+            asha.cookies = old
+            assert asha.call('/api/state')[0] == 401, 'a signed-out cookie stops working'
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            fake.shutdown()
+
+
+def main():
+    run('')
+    where = 'SQLite files'
+    if os.environ.get('DATABASE_URL'):
+        run(os.environ['DATABASE_URL'])
+        where += ' and Postgres'
+    print(f'PASS: email and Google sign-in, unconfirmed refused, accounts isolated (desk, backup, host link), sign-out; on {where}.')
+
+
+if __name__ == '__main__':
+    main()

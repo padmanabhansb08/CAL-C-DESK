@@ -328,3 +328,13 @@ dialog button { border-radius: var(--r-sm) !important; }
 #modal input[type=file] { padding: 10px; border: 1px dashed var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-bg); width: 100%; box-sizing: border-box; }
 #modal input[type=file]::file-selector-button { margin-right: 12px; padding: 7px 12px; border: 1px solid var(--c-line-strong); border-radius: 8px; background: var(--c-surface-3); color: var(--c-text); font: 600 13px var(--font-sans); cursor: pointer; }
 @media (max-width: 760px) { #modal { padding: 20px 18px !important; } #modal h2 { font-size: 24px; } }
+
+/* Customer sign-in (account.js) */
+.login-panel input[type=email],.login-panel #account-password{width:100%;min-height:48px;padding:0 14px;margin:6px 0 14px;background:var(--c-black);color:var(--c-text);border:1px solid var(--c-line-strong);border-radius:var(--r-sm);font-size:16px}
+.account-google{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:16px;border-radius:var(--r-sm);background:#fff;color:#1f1f1f;font-weight:600;text-decoration:none}
+.account-or,.account-note{color:var(--c-text-3);font-size:14px;margin:14px 0}
+.account-note:empty{display:none}
+.account-show{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:14px;color:var(--c-text-2)}
+.account-links{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:16px}
+.shell.comfort-shell button.account-link,.account-link{background:transparent;border:0;padding:6px 0;color:var(--c-text-2);text-decoration:underline;min-height:40px}
+.login-panel .account-show input[type=checkbox]{all:revert;width:18px;height:18px;margin:0;accent-color:var(--c-red)}

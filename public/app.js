@@ -95,7 +95,7 @@ async function api(path,data,options={}){
 }
 // An expired sign-in is not a network problem: ask for the password in place, keep the page and draft.
 function sessionExpired(){
-  if(document.querySelector('#session-dialog')||document.querySelector('main.login'))return;
+  if(document.querySelector('#session-dialog')||document.querySelector('main.login'))return;if(window.accountMode){location.reload();return;}
   const dialog=document.createElement('dialog');dialog.id='session-dialog';dialog.className='action-confirmation';dialog.setAttribute('aria-labelledby','session-title');
   dialog.innerHTML=`<h2 id="session-title">Sign in again</h2><p>Your organizer sign-in has ended. Your page and any unsaved match draft are kept on this device.</p><form id="session-form"><label for="session-password">Organizer password</label><input id="session-password" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="current-password" required minlength="1"><p id="session-error" class="login-error" role="alert"></p><div class="confirmation-actions"><button type="button" data-later>Later</button><button type="submit" class="confirmation-accept">Sign in</button></div></form>`;
   document.body.append(dialog);dialog.showModal();
@@ -136,7 +136,7 @@ async function go(next){if(busy){toast('Wait for screenshot reading to finish.',
 
 window.addEventListener('beforeunload',e=>{if(busy||(draft&&(!window.isMatchDraftSaved||!window.isMatchDraftSaved()))){e.preventDefault();e.returnValue='';}});
 
-async function init(){try{const session=await api('session');if(!session.authenticated)return auth(session.setup,session.setupRequiresToken);storageTemporary=session.persistentStorage===false;databaseId=session.databaseId||null;state=await api('state');render();offerLocalCopy();}catch(e){$('#app').innerHTML='<div class="auth"><h1>Unable to connect</h1><p>'+esc(e.message)+'</p><button onclick="location.reload()">Retry</button></div>';}}
+async function init(){try{const session=await api('session');window.accountMode=!!session.accounts;if(!session.authenticated)return session.accounts?accountAuth(session):auth(session.setup,session.setupRequiresToken);if(session.accounts)claimBrowser(session.accountId);storageTemporary=session.persistentStorage===false;databaseId=session.databaseId||null;state=await api('state');render();offerLocalCopy();}catch(e){$('#app').innerHTML='<div class="auth"><h1>Unable to connect</h1><p>'+esc(e.message)+'</p><button onclick="location.reload()">Retry</button></div>';}}
 
 function auth(setup,needsToken=false){
   const action=setup?'Create organizer password':'Sign in';

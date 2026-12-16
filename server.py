@@ -1,11 +1,12 @@
 """FFK War Desk: one organizer, SQLite persistence, no API keys."""
+import urllib.parse
 import base64, gzip, hmac, json, os, secrets, socket, sqlite3, threading, time
 from contextlib import contextmanager
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 import local_ocr
 import default_rosters
-from ffk_core import policy, backup, logs, validate, weekly
+from ffk_core import accounts, policy, backup, logs, validate, weekly
 from ffk_core.scan_gate import ScanGate, Busy, TimedOut, warm_reader
 
 ROOT = Path(__file__).parent
@@ -118,12 +119,21 @@ def _full_setup(db):
     db.commit()
 
 
+# The account whose workspace this request reads and writes (accounts mode only).
+account = threading.local()
+
+
 def connect():
+    owner = getattr(account, 'owner', None)
+    if accounts.enabled():
+        if not owner:
+            raise RuntimeError('No account selected for this request.')
+        return accounts.workspace(DB, owner)
     return _open(_full_setup)
 
 
 def init_db():
-    with connect() as db:
+    with _open(_full_setup) as db:
         # Write-ahead logging lets reads and the periodic backup run alongside saves.
         db.execute('PRAGMA journal_mode=WAL')
 
@@ -227,8 +237,107 @@ class Handler(SimpleHTTPRequestHandler):
     def cookies(self):
         return dict(x.strip().split('=', 1) for x in self.headers.get('Cookie', '').split(';') if '=' in x)
 
+    def public_url(self):
+        fixed = os.environ.get('PUBLIC_URL') or os.environ.get('RENDER_EXTERNAL_URL')
+        scheme = 'https' if policy.is_https(self.headers) else 'http'
+        return (fixed or f"{scheme}://{self.headers.get('Host', 'localhost')}").rstrip('/')
+
+    def redirect(self, location, *cookies):
+        self.send_response(302)
+        self.send_header('Location', location)
+        self.send_header('Cache-Control', 'no-store')
+        for cookie in cookies:
+            self.send_header('Set-Cookie', cookie)
+        self.end_headers()
+
+    def signed_in_as(self, owner, email):
+        """A new session for a verified account; returns its cookie."""
+        token = secrets.token_urlsafe(32)
+        accounts.session_create(DB, token, owner, email, time.time() + policy.SESSION_SECONDS)
+        account.owner = owner
+        put_if_absent('state', json.dumps({'teams': [], 'matches': []}))
+        log.info('account signed in id=%s ip=%s', owner, self.caller())
+        return policy.session_cookie(token, self.headers)
+
+    def host_allowed(self):
+        """The organizer, or anyone holding this workspace's host link."""
+        key = self.headers.get('X-Host-Key', '')
+        if self.authorized():
+            return True
+        if accounts.enabled():
+            owner = key.split('.', 1)[0]
+            if not accounts.OWNER.match(owner):
+                return False
+            account.owner = owner
+        expected = get('host_access_key')
+        return bool(expected and key and hmac.compare_digest(key.encode(), expected.encode()))
+
+    def google(self):
+        """Both legs of Google sign-in. The verifier cookie is Lax so it survives the trip back from Google."""
+        path, _, query = self.path.partition('?')
+        clear = 'ffk_pkce=; HttpOnly; SameSite=Lax; Path=/auth; Max-Age=0'
+        try:
+            if path == '/auth/google':
+                url, verifier = accounts.google_start(self.public_url() + '/auth/callback')
+                secure = '; Secure' if policy.is_https(self.headers) else ''
+                return self.redirect(url, f'ffk_pkce={verifier}; HttpOnly; SameSite=Lax; Path=/auth; Max-Age=600{secure}')
+            code = urllib.parse.parse_qs(query).get('code', [''])[0]
+            verifier = self.cookies().get('ffk_pkce', '')
+            if not code or not verifier:
+                raise accounts.AuthError('Google sign-in was cancelled. Try again.')
+            owner, email = accounts.google_finish(code, verifier)
+            return self.redirect('/', self.signed_in_as(owner, email), clear)
+        except accounts.AuthError as error:
+            return self.redirect('/#auth_error=' + urllib.parse.quote(str(error)), clear)
+
+    def account_post(self, data):
+        action = self.path.rsplit('/', 1)[-1]
+        ip = self.caller()
+        wait = throttle.retry_after(ip)
+        if wait:
+            return self.reply(429, {'error': f'Too many attempts. Try again in {max(1, wait // 60)} minute(s).'})
+        email, password = data.get('email', ''), data.get('password', '')
+        if not isinstance(email, str) or not isinstance(password, str) or len(email) > 254 or len(password) > 200:
+            return self.reply(400, {'error': 'Invalid request'})
+        if action in ('signin', 'signup', 'reset') and '@' not in email:
+            return self.reply(400, {'error': 'Enter your email address.'})
+        if action in ('signup', 'new-password') and len(password) < 10:
+            return self.reply(400, {'error': 'Use at least 10 characters.'})
+        try:
+            if action == 'signin':
+                owner, address = accounts.sign_in(email.strip(), password)
+                throttle.succeeded(ip)
+                return self.reply(200, {'ok': True}, self.signed_in_as(owner, address))
+            if action == 'signup':
+                accounts.sign_up(email.strip(), password, self.public_url() + '/')
+                return self.reply(200, {'ok': True, 'message': 'Check your email and open the link to confirm your account, then sign in.'})
+            if action == 'reset':
+                accounts.send_reset(email.strip(), self.public_url() + '/')
+                return self.reply(200, {'ok': True, 'message': 'If that email has an account, a reset link is on its way.'})
+            if action == 'new-password':
+                token = data.get('token', '')
+                if not isinstance(token, str) or not token:
+                    return self.reply(400, {'error': 'Open the link from your email again.'})
+                accounts.set_password(token, password)
+                return self.reply(200, {'ok': True, 'message': 'Password changed. Sign in with your new password.'})
+        except accounts.AuthError as error:
+            if action == 'signin':
+                throttle.failed(ip)
+            # 400, not 401: a refused sign-in is not an expired session.
+            return self.reply(400, {'error': str(error)})
+        return self.reply(404, {'error': 'Not found'})
+
     def authorized(self):
         token = self.cookies().get('ffk', '')
+        if accounts.enabled():
+            found = accounts.session_find(DB, token)
+            if not found:
+                return False
+            account.owner, self.email, expires = found
+            now = time.time()
+            if expires - now < policy.SESSION_SECONDS - policy.SESSION_RENEW_AFTER and accounts.session_renew(DB, token, now + policy.SESSION_SECONDS):
+                self._renewed_cookie = policy.session_cookie(token, self.headers)
+            return True
         expires = session_expires(token)
         if expires is None:
             return False
@@ -248,25 +357,29 @@ class Handler(SimpleHTTPRequestHandler):
         return policy.client_ip(self.headers, self.client_address[0])
 
     def do_GET(self):
+        account.owner = None
+        if accounts.enabled() and self.path.split('?')[0] in ('/auth/google', '/auth/callback'):
+            return None if self.throttled() else self.google()
         if self.path.split('?')[0] in ('/health', '/healthz', '/api/health'):
             return self.health()
         if self.throttled():
             return
         if self.path == '/api/host/state':
-            key = self.headers.get('X-Host-Key', '')
-            expected = get('host_access_key')
-            if not self.authorized() and not (expected and key and hmac.compare_digest(key, expected)):
+            if not self.host_allowed():
                 return self.reply(401, {'error': 'Open a current host link from your organizer.'})
-            current = json.loads(get('state') or '{"teams":[],"matches":[]}')
-            return self.reply(200, policy.host_view(current))
+            saved = json.loads(get('state') or '{"teams":[],"matches":[]}')
+            return self.reply(200, policy.host_view(saved))
         if self.path == '/api/wheel':
             # The final-map wheel: the organizer, or anyone with the host link (the broadcast screen), may watch.
-            key = self.headers.get('X-Host-Key', '')
-            expected = get('host_access_key')
-            if not self.authorized() and not (expected and key and hmac.compare_digest(key, expected)):
+            if not self.host_allowed():
                 return self.reply(401, {'error': 'Open a current host link from your organizer.'})
             spin = json.loads(get('map_spin') or 'null')
             return self.reply(200, {'maps': WHEEL_MAPS, 'spin': spin, 'now': time.time()})
+        if self.path == '/api/session' and accounts.enabled():
+            signed_in = self.authorized()
+            return self.reply(200, {'accounts': True, 'google': accounts.google_enabled(), 'authenticated': signed_in, 'setup': False,
+                                    **({'email': self.email, 'accountId': account.owner, 'databaseId': account.owner,
+                                        'persistentStorage': bool(accounts.postgres_url()) or storage_persistent()} if signed_in else {})})
         if self.path == '/api/session':
             setup = get('password') is None
             signed_in = self.authorized()
@@ -335,6 +448,7 @@ class Handler(SimpleHTTPRequestHandler):
                          'persistentStorage': storage_persistent()})
 
     def do_POST(self):
+        account.owner = None
         if self.throttled():
             return
         # Same-origin JSON requests prevent cross-site form submissions.
@@ -356,7 +470,11 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(400, {'error': 'Invalid request'})
         if not isinstance(data, dict):
             return self.reply(400, {'error': 'Invalid request'})
+        if accounts.enabled() and self.path.startswith('/api/account/'):
+            return self.account_post(data)
         if self.path == '/api/login':
+            if accounts.enabled():
+                return self.reply(404, {'error': 'Not found'})
             ip = self.caller()
             wait = throttle.retry_after(ip)
             if wait:
@@ -413,7 +531,11 @@ class Handler(SimpleHTTPRequestHandler):
             if spin is not None and not (isinstance(spin, dict) and spin.get('result') in WHEEL_MAPS):
                 spin = None
             try:
-                safety = backup.make_backup(DB)
+                if accounts.enabled() and accounts.postgres_url():
+                    put('state_before_restore', get('state') or '{}')
+                    safety = 'the database'
+                else:
+                    safety = backup.make_backup(accounts.workspace_path(DB, account.owner) if accounts.enabled() else DB)
             except Exception as error:  # never replace data without a copy of it
                 log.error('restore refused, could not back up first: %s', error)
                 return self.reply(500, {'error': 'Could not save a copy of the current data first, so nothing was changed.'})
@@ -428,7 +550,8 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path == '/api/host/access':
             key = get('host_access_key')
             if data.get('rotate') or not key:
-                key = secrets.token_urlsafe(32)
+                # In accounts mode the link names its workspace, so a host screen needs no sign-in.
+                key = (account.owner + '.' if accounts.enabled() else '') + secrets.token_urlsafe(32)
                 put('host_access_key', key)
             return self.reply(200, {'key': key})
         if self.path == '/api/matches/delete':
@@ -533,7 +656,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(500, {'error': 'The screenshot reader failed: ' + str(error)})
         if self.path == '/api/logout':
             self._renewed_cookie = None  # the cleared cookie below must be the last word
-            session_delete(self.cookies().get('ffk', ''))
+            if accounts.enabled():
+                accounts.session_delete(DB, self.cookies().get('ffk', ''))
+            else:
+                session_delete(self.cookies().get('ffk', ''))
             return self.reply(200, {'ok': True}, policy.session_cookie('', self.headers, 0))
         if self.path == '/api/state':
             if not isinstance(data.get('teams'), list) or not isinstance(data.get('matches'), list):
@@ -612,7 +738,9 @@ if __name__ == '__main__':
         print(f'Other devices on this network: http://{lan}:{port}', flush=True)
     print('Screenshot reader: ' + (f'ready (server-side OCR; {reader_settings()})' if scanner() else
           'not installed, the browser reader will be used. Install it with: pip install -r requirements-docker.txt'), flush=True)
-    if get('password') is None:
+    if accounts.enabled():
+        print('Accounts: Supabase sign-in, ' + ('data in Postgres.' if accounts.postgres_url() else 'one SQLite file per account (needs a persistent disk).'), flush=True)
+    elif get('password') is None:
         print('First visit: create the organizer password.', flush=True)
     if os.environ.get('BACKUP_HOURS', '6') not in ('0', '0.0'):
         print(f'Backups: every {os.environ.get("BACKUP_HOURS", "6")} h into {backup.backup_dir(DB)} (keeping {os.environ.get("BACKUP_KEEP", "30")})', flush=True)
