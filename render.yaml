@@ -1,18 +1,15 @@
-# Render.com blueprint. A persistent disk requires a paid instance type; the free plan has no
-# disk, so its database would be erased on every restart and redeploy.
+# Render.com blueprint on the FREE plan: no persistent disk, so the database is erased on every restart and
+# redeploy, and the service sleeps when idle. Download a backup after every match. For a disk, use
+# plan: free and add  disk: {name: ffk-data, mountPath: /data, sizeGB: 1}.
 services:
   - type: web
     name: ffk-war-desk
     runtime: docker
-    plan: starter
+    plan: free
     region: singapore
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health
-    disk:
-      name: ffk-data
-      mountPath: /data
-      sizeGB: 1
     envVars:
       - key: PORT
         value: "8080"
