@@ -1,6 +1,6 @@
 # Render.com blueprint on the FREE plan: no persistent disk, so the database is erased on every restart and
 # redeploy, and the service sleeps when idle. Download a backup after every match. For a disk, use
-# plan: free and add  disk: {name: ffk-data, mountPath: /data, sizeGB: 1}.
+# plan: starter and add  disk: {name: ffk-data, mountPath: /data, sizeGB: 1}.
 services:
   - type: web
     name: ffk-war-desk
