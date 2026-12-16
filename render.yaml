@@ -18,6 +18,3 @@ services:
       # Render puts one proxy in front of the app. Without this, every visitor looks like the same address.
       - key: TRUST_PROXY
         value: "1"
-      # First-run setup asks for this; Render generates it (see Environment in the dashboard).
-      - key: SETUP_TOKEN
-        generateValue: true
