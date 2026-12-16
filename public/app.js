@@ -97,7 +97,7 @@ async function api(path,data,options={}){
 function sessionExpired(){
   if(document.querySelector('#session-dialog')||document.querySelector('main.login'))return;
   const dialog=document.createElement('dialog');dialog.id='session-dialog';dialog.className='action-confirmation';dialog.setAttribute('aria-labelledby','session-title');
-  dialog.innerHTML=`<h2 id="session-title">Sign in again</h2><p>Your organizer sign-in has ended. Your page and any unsaved match draft are kept on this device.</p><form id="session-form"><label for="session-password">Organizer password</label><input id="session-password" type="password" autocomplete="current-password" required minlength="1"><p id="session-error" class="login-error" role="alert"></p><div class="confirmation-actions"><button type="button" data-later>Later</button><button type="submit" class="confirmation-accept">Sign in</button></div></form>`;
+  dialog.innerHTML=`<h2 id="session-title">Sign in again</h2><p>Your organizer sign-in has ended. Your page and any unsaved match draft are kept on this device.</p><form id="session-form"><label for="session-password">Organizer password</label><input id="session-password" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="current-password" required minlength="1"><p id="session-error" class="login-error" role="alert"></p><div class="confirmation-actions"><button type="button" data-later>Later</button><button type="submit" class="confirmation-accept">Sign in</button></div></form>`;
   document.body.append(dialog);dialog.showModal();
   const form=dialog.querySelector('form'),field=dialog.querySelector('#session-password'),submit=form.querySelector('[type=submit]');field.focus();
   dialog.querySelector('[data-later]').onclick=()=>dialog.close();
@@ -153,7 +153,7 @@ function auth(setup,needsToken=false){
       <form id="login" novalidate>
         <label for="organizer-password" class="field-label">Organizer password</label>
         <div class="login-password-field">
-          <input id="organizer-password" type="password" name="password" minlength="10" required autocomplete="${setup?'new-password':'current-password'}" aria-describedby="login-error">
+          <input id="organizer-password" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" name="password" minlength="10" required autocomplete="${setup?'new-password':'current-password'}" aria-describedby="login-error">
           <button class="login-password-toggle" type="button" aria-label="Show organizer password" aria-pressed="false">
             <span class="material-symbols-outlined toggle-eye-icon eye-show icon-sm" aria-hidden="true">visibility</span>
             <span class="material-symbols-outlined toggle-eye-icon eye-hide icon-sm" aria-hidden="true" hidden>visibility_off</span>
