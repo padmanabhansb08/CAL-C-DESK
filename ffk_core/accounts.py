@@ -19,6 +19,8 @@ import urllib.request
 from contextlib import contextmanager
 from pathlib import Path
 
+import threading
+
 from ffk_core import policy
 
 OWNER = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
@@ -146,7 +148,7 @@ class _PostgresWorkspace:
 
     def execute(self, sql, params=()):
         if sql == 'BEGIN IMMEDIATE':  # one writer per account at a time
-            self.cursor.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', (self.owner,))
+            self.cursor.execute('BEGIN; SELECT pg_advisory_xact_lock(hashtext(%s))', (self.owner,))
         elif sql == 'SELECT value FROM settings WHERE key=?':
             self.cursor.execute('SELECT value FROM ffk_settings WHERE owner=%s AND key=%s', (self.owner, *params))
         elif sql == 'INSERT OR REPLACE INTO settings VALUES (?,?)':
@@ -159,27 +161,91 @@ class _PostgresWorkspace:
         return self.cursor
 
 
+# Opening a database connection costs several round trips, so finished ones are kept and reused.
+_idle, _idle_lock = [], threading.Lock()
+IDLE_SECONDS, IDLE_KEPT = 240, 8
+
+
+def _open_connection():
+    import psycopg2
+    connection = psycopg2.connect(postgres_url(), connect_timeout=10, keepalives=1, keepalives_idle=30,
+                                  keepalives_interval=10, keepalives_count=3)
+    connection.autocommit = True  # single statements need no BEGIN/COMMIT round trips
+    return connection
+
+
+def _checkout():
+    """(connection, reused)"""
+    with _idle_lock:
+        while _idle:
+            connection, since = _idle.pop()
+            if not connection.closed and time.monotonic() - since < IDLE_SECONDS:
+                return connection, True
+            connection.close()
+    return _open_connection(), False
+
+
+def _checkin(connection):
+    with _idle_lock:
+        if not connection.closed and len(_idle) < IDLE_KEPT:
+            _idle.append((connection, time.monotonic()))
+            return
+    connection.close()
+
+
+class _Cursor:
+    """A cursor that replaces a reused connection the database has since dropped."""
+
+    def __init__(self):
+        self.connection, self.reused = _checkout()
+        self.cursor = self.connection.cursor()
+
+    def execute(self, sql, params=()):
+        import psycopg2
+        try:
+            self.cursor.execute(sql, params or None)
+        except (psycopg2.OperationalError, psycopg2.InterfaceError):
+            if not self.reused:
+                raise
+            self.connection.close()
+            self.connection, self.reused = _open_connection(), False
+            self.cursor = self.connection.cursor()
+            self.cursor.execute(sql, params or None)
+        self.reused = False  # only the first statement is safe to repeat
+
+    def __getattr__(self, name):
+        return getattr(self.cursor, name)
+
+
 @contextmanager
 def _postgres():
     import psycopg2
+    from psycopg2 import extensions
     try:
-        connection = psycopg2.connect(postgres_url(), connect_timeout=10)
+        cursor = _Cursor()
     except psycopg2.Error as error:
         raise StoreError(explain(error)) from None
+    clean = False
     try:
-        with connection, connection.cursor() as cursor:  # commits, or rolls back on an error
-            if 'postgres' not in _ready:
-                # Row level security with no policies: Supabase's public REST API can read neither table.
-                cursor.execute('CREATE TABLE IF NOT EXISTS ffk_settings (owner TEXT, key TEXT, value TEXT NOT NULL, PRIMARY KEY (owner, key))')
-                cursor.execute('CREATE TABLE IF NOT EXISTS ffk_sessions (token_hash TEXT PRIMARY KEY, owner TEXT NOT NULL, email TEXT NOT NULL, expires DOUBLE PRECISION NOT NULL)')
-                cursor.execute('ALTER TABLE ffk_settings ENABLE ROW LEVEL SECURITY')
-                cursor.execute('ALTER TABLE ffk_sessions ENABLE ROW LEVEL SECURITY')
-            yield cursor
-        _ready.add('postgres')
+        if 'postgres' not in _ready:
+            # Row level security with no policies: Supabase's public REST API can read neither table.
+            cursor.execute('CREATE TABLE IF NOT EXISTS ffk_settings (owner TEXT, key TEXT, value TEXT NOT NULL, PRIMARY KEY (owner, key))')
+            cursor.execute('CREATE TABLE IF NOT EXISTS ffk_sessions (token_hash TEXT PRIMARY KEY, owner TEXT NOT NULL, email TEXT NOT NULL, expires DOUBLE PRECISION NOT NULL)')
+            cursor.execute('ALTER TABLE ffk_settings ENABLE ROW LEVEL SECURITY')
+            cursor.execute('ALTER TABLE ffk_sessions ENABLE ROW LEVEL SECURITY')
+            _ready.add('postgres')
+        yield cursor
+        if cursor.connection.get_transaction_status() != extensions.TRANSACTION_STATUS_IDLE:
+            cursor.execute('COMMIT')
+        clean = True
     except psycopg2.Error as error:
         raise StoreError(explain(error)) from None
     finally:
-        connection.close()
+        # Anything that went wrong closes the connection, which also rolls back its transaction.
+        if clean:
+            _checkin(cursor.connection)
+        else:
+            cursor.connection.close()
 
 
 @contextmanager
@@ -233,17 +299,30 @@ def session_create(main_db, token, owner, email, expires):
     _sessions(main_db, 'INSERT INTO account_sessions VALUES (?,?,?,?)', (policy.hash_token(token), owner, email, expires))
 
 
+# Every request checks its sign-in, so a found one is remembered briefly (sign-out forgets it at once).
+_found, SESSION_MEMORY_SECONDS = {}, 60
+
+
 def session_find(main_db, token):
     """(account id, email, expires) for a live session, else None."""
     if not token:
         return None
-    row, _ = _sessions(main_db, 'SELECT owner, email, expires FROM account_sessions WHERE token_hash=?', (policy.hash_token(token),))
+    hashed = policy.hash_token(token)
+    row, seen = _found.get(hashed, (None, 0))
+    if time.monotonic() - seen >= SESSION_MEMORY_SECONDS:
+        row, _ = _sessions(main_db, 'SELECT owner, email, expires FROM account_sessions WHERE token_hash=?', (hashed,))
+        if row:
+            if len(_found) >= 1000:
+                _found.clear()
+            _found[hashed] = (row, time.monotonic())
     return row if row and row[2] > time.time() else None
 
 
 def session_renew(main_db, token, expires):
+    _found.pop(policy.hash_token(token), None)
     return _sessions(main_db, 'UPDATE account_sessions SET expires=? WHERE token_hash=?', (expires, policy.hash_token(token)))[1] == 1
 
 
 def session_delete(main_db, token):
     _sessions(main_db, 'DELETE FROM account_sessions WHERE token_hash=?', (policy.hash_token(token),))
+    _found.pop(policy.hash_token(token), None)

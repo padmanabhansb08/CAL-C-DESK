@@ -3,6 +3,7 @@
 import gzip
 import http.client
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -46,21 +47,31 @@ def main():
             else:
                 raise AssertionError('server did not start')
 
-            original = (ROOT / 'public' / 'app.js').read_bytes()
-            status, headers, body = get(port, '/app.js', {'Accept-Encoding': 'gzip'})
+            original = (ROOT / 'public' / 'workspace.js').read_bytes()
+            status, headers, body = get(port, '/workspace.js', {'Accept-Encoding': 'gzip'})
             assert status == 200 and headers.get('content-encoding') == 'gzip', (status, headers)
-            assert gzip.decompress(body) == original, 'compressed app.js differs from the file'
-            assert len(body) < len(original) * 0.5, 'app.js was not meaningfully compressed'
+            assert gzip.decompress(body) == original, 'compressed script differs from the file'
+            assert len(body) < len(original) * 0.5, 'the script was not meaningfully compressed'
             assert headers.get('cache-control') == 'no-cache' and headers.get('vary') == 'Accept-Encoding', headers
 
-            status, _, again = get(port, '/app.js', {'Accept-Encoding': 'gzip', 'If-None-Match': headers['etag']})
+            status, _, again = get(port, '/workspace.js', {'Accept-Encoding': 'gzip', 'If-None-Match': headers['etag']})
             assert status == 304 and not again, 'unchanged script should answer 304'
 
-            status, headers, body = get(port, '/app.js')
+            status, headers, body = get(port, '/workspace.js')
             assert status == 200 and 'content-encoding' not in headers and body == original, 'plain clients get the file as is'
 
-            status, headers, _ = get(port, '/', {'Accept-Encoding': 'gzip'})
+            status, headers, page = get(port, '/', {'Accept-Encoding': 'gzip'})
             assert status == 200 and headers.get('content-encoding') == 'gzip', 'the home page is compressed too'
+            page = gzip.decompress(page).decode()
+            links = re.findall(r'(?:src|href)="([\w.-]+\.(?:js|css)\?v=\w+)"', page)
+            assert len(links) > 10 and headers.get('cache-control') == 'no-cache', 'the page itself is always revalidated'
+            for link in links:
+                cache = get(port, '/' + link)[1].get('cache-control', '')
+                assert 'immutable' in cache, (link, cache)
+            assert get(port, '/workspace.js?v=old')[1]['cache-control'] == 'no-cache', 'a stale link is never pinned'
+            app = get(port, '/' + next(link for link in links if link.startswith('app.js')))[2].decode()
+            lazy = re.search(r"'(killgraph\.js\?v=\w+)'", app).group(1)
+            assert 'immutable' in get(port, '/' + lazy)[1]['cache-control'], 'tools loaded later are pinned too'
 
             status, headers, _ = get(port, '/assets/fonts/dm-sans-latin-400-normal.woff2', {'Accept-Encoding': 'gzip'})
             assert status == 200 and 'content-encoding' not in headers and 'max-age=604800' in headers.get('cache-control', ''), headers

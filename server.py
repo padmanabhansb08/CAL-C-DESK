@@ -6,7 +6,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 import local_ocr
 import default_rosters
-from ffk_core import accounts, brand, policy, backup, logs, validate, weekly
+from ffk_core import accounts, brand, policy, backup, logs, static_files, validate, weekly
 from ffk_core.scan_gate import ScanGate, Busy, TimedOut, warm_reader
 
 ROOT = Path(__file__).parent
@@ -130,6 +130,10 @@ def connect():
             raise RuntimeError('No account selected for this request.')
         return accounts.workspace(DB, owner)
     return _open(_full_setup)
+
+
+# Designs already written to their workspace, so a page load does not read them back every time.
+stored_designs = {}
 
 
 def current_brand():
@@ -400,8 +404,10 @@ class Handler(SimpleHTTPRequestHandler):
             signed_in = self.authorized()
             design = brand.for_email(self.email) if signed_in else 'general'
             # Stored with the workspace so its host and broadcast links, which carry no sign-in, look the same.
-            if signed_in and get('brand') != design:
-                put('brand', design)
+            if signed_in and stored_designs.get(account.owner) != design:
+                if get('brand') != design:
+                    put('brand', design)
+                stored_designs[account.owner] = design
             return self.reply(200, {'brand': design, 'accounts': True, 'google': accounts.google_enabled(), 'authenticated': signed_in, 'setup': False,
                                     **({'email': self.email, 'accountId': account.owner, 'databaseId': account.owner,
                                         'persistentStorage': bool(accounts.postgres_url()) or storage_persistent()} if signed_in else {})})
@@ -426,8 +432,8 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.startswith('/api/'): return self.reply(404, {'error': 'Not found'})
         self.static()
 
-    # Pages, scripts and styles are sent compressed and revalidated on every load (a cheap 304 when unchanged);
-    # images and fonts under /assets never change under the same name, so browsers keep them for a week.
+    # Pages link each script and style by a fingerprint of its content (?v=...), so browsers keep those for a year
+    # and fetch again only what a deploy changed. Everything else is revalidated; /assets are kept for a week.
     COMPRESSIBLE = {'.html', '.js', '.css', '.svg', '.json', '.txt'}
     _gzipped = {}
 
@@ -439,21 +445,26 @@ class Handler(SimpleHTTPRequestHandler):
         if not target.is_file():
             return super().do_GET()
         self._cache = 'public, max-age=604800' if route.startswith('/assets/') else 'no-cache'
-        if target.suffix.lower() not in self.COMPRESSIBLE or 'gzip' not in self.headers.get('Accept-Encoding', ''):
+        if target.suffix.lower() not in self.COMPRESSIBLE:
             return super().do_GET()
-        info = target.stat()
-        etag = '"%x-%x-gz"' % (info.st_mtime_ns, info.st_size)
+        content, tag = static_files.load(target)
+        if self.path.partition('?')[2] == 'v=' + tag:
+            self._cache = 'public, max-age=31536000, immutable'
+        zipped = 'gzip' in self.headers.get('Accept-Encoding', '')
+        etag = '"%s%s"' % (tag, '-gz' if zipped else '')
         if self.headers.get('If-None-Match') == etag:
             self.send_response(304)
             self.send_header('ETag', etag)
             return self.end_headers()
-        key = (str(target), info.st_mtime_ns, info.st_size)
-        body = self._gzipped.get(key)
-        if body is None:
-            body = self._gzipped[key] = gzip.compress(target.read_bytes(), 6)
+        body = content
+        if zipped:
+            body = self._gzipped.get((str(target), tag))
+            if body is None:
+                body = self._gzipped[str(target), tag] = gzip.compress(content, 6)
         self.send_response(200)
         self.send_header('Content-Type', self.guess_type(str(target)))
-        self.send_header('Content-Encoding', 'gzip')
+        if zipped:
+            self.send_header('Content-Encoding', 'gzip')
         self.send_header('Vary', 'Accept-Encoding')
         self.send_header('ETag', etag)
         self.send_header('Content-Length', str(len(body)))
