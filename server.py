@@ -357,6 +357,20 @@ class Handler(SimpleHTTPRequestHandler):
         return policy.client_ip(self.headers, self.client_address[0])
 
     def do_GET(self):
+        self.guarded(self.handle_get)
+
+    def do_POST(self):
+        self.guarded(self.handle_post)
+
+    def guarded(self, handler):
+        """An unreachable account database gets a clear reply instead of a dropped connection."""
+        try:
+            handler()
+        except accounts.StoreError as error:
+            log.error('account database: %s', error)
+            self.reply(503, {'error': 'The account database cannot be reached. Try again shortly.'})
+
+    def handle_get(self):
         account.owner = None
         if accounts.enabled() and self.path.split('?')[0] in ('/auth/google', '/auth/callback'):
             return None if self.throttled() else self.google()
@@ -442,12 +456,16 @@ class Handler(SimpleHTTPRequestHandler):
             database = 'ok'
         except sqlite3.Error as error:
             return self.reply(503, {'status': 'error', 'database': str(error)})
+        if accounts.enabled() and accounts.postgres_url():
+            # Still 200 so a host's health check does not block the deploy that is meant to fix it.
+            problem = accounts.database_problem()
+            database = problem or 'ok'
         age = backup.latest_backup_age(DB)
-        self.reply(200, {'status': 'ok', 'database': database, 'screenshotReader': scanner() is not None,
+        self.reply(200, {'status': 'ok' if database == 'ok' else 'degraded', 'database': database, 'screenshotReader': scanner() is not None,
                          'lastBackupSecondsAgo': None if age is None else int(age),
                          'persistentStorage': storage_persistent()})
 
-    def do_POST(self):
+    def handle_post(self):
         account.owner = None
         if self.throttled():
             return

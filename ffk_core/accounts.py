@@ -105,6 +105,38 @@ def google_finish(code, verifier):
     return _identity(_call('POST', 'token?grant_type=pkce', {'auth_code': code, 'code_verifier': verifier}).get('user'))
 
 
+class StoreError(Exception):
+    """The account database cannot be used. The message never contains the connection string."""
+
+
+def explain(error):
+    """A plain reason for a database failure, chosen from known messages so nothing secret is repeated."""
+    text = str(error).lower()
+    for needle, reason in (
+            ('password authentication failed', 'wrong database password'),
+            ('could not translate host name', 'the host name in DATABASE_URL is wrong (an @ in the password does this)'),
+            ('tenant or user not found', 'wrong user name or region: copy the Session pooler string again'),
+            ('tenant/user', 'wrong user name or region: copy the Session pooler string again'),
+            ('network is unreachable', 'the server cannot reach that address: use the Session pooler string, not Direct'),
+            ('timeout', 'the database did not answer in time'),
+            ('connection refused', 'the database refused the connection: check the port'),
+            ('invalid', 'DATABASE_URL is not a valid connection string'),
+            ('missing "="', 'DATABASE_URL is not a valid connection string (check for quotes or spaces)')):
+        if needle in text:
+            return reason
+    return 'connection failed (' + type(error).__name__ + ')'
+
+
+def database_problem():
+    """None when the Postgres account database answers, otherwise why it does not."""
+    try:
+        with _postgres() as cursor:
+            cursor.execute('SELECT 1')
+        return None
+    except StoreError as error:
+        return str(error)
+
+
 # ---- Storage ------------------------------------------------------------------------------------------------
 class _PostgresWorkspace:
     """The few statements the server runs on its settings table, scoped to one account."""
@@ -130,7 +162,10 @@ class _PostgresWorkspace:
 @contextmanager
 def _postgres():
     import psycopg2
-    connection = psycopg2.connect(postgres_url(), connect_timeout=10)
+    try:
+        connection = psycopg2.connect(postgres_url(), connect_timeout=10)
+    except psycopg2.Error as error:
+        raise StoreError(explain(error)) from None
     try:
         with connection, connection.cursor() as cursor:  # commits, or rolls back on an error
             if 'postgres' not in _ready:
@@ -141,6 +176,8 @@ def _postgres():
                 cursor.execute('ALTER TABLE ffk_sessions ENABLE ROW LEVEL SECURITY')
             yield cursor
         _ready.add('postgres')
+    except psycopg2.Error as error:
+        raise StoreError(explain(error)) from None
     finally:
         connection.close()
 

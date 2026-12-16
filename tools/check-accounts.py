@@ -156,8 +156,35 @@ def run(database_url):
             fake.shutdown()
 
 
+def unreachable():
+    """A wrong DATABASE_URL answers clearly and never repeats the password."""
+    port = free_port()
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**os.environ, 'DB_PATH': str(Path(tmp) / 'main.sqlite3'), 'PORT': str(port), 'BACKUP_HOURS': '0',
+               'FFK_RELAUNCHED': '1', 'PYTHONUTF8': '1', 'SUPABASE_URL': 'http://127.0.0.1:1', 'SUPABASE_ANON_KEY': 'anon',
+               'DATABASE_URL': 'postgresql://someone:s3cretpass@127.0.0.1:1/postgres'}
+        proc = subprocess.Popen([sys.executable, str(ROOT / 'server.py')], cwd=ROOT, env=env,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            client = Client(port)
+            for _ in range(100):
+                try:
+                    status, health = client.call('/health')
+                    break
+                except OSError:
+                    time.sleep(0.2)
+            assert status == 200 and health['status'] == 'degraded', health
+            assert 's3cretpass' not in json.dumps(health), health
+            client.cookies['ffk'] = 'probe'
+            assert client.call('/api/session')[0] == 503
+        finally:
+            proc.terminate()
+            proc.wait(10)
+
+
 def main():
     run('')
+    unreachable()
     where = 'SQLite files'
     if os.environ.get('DATABASE_URL'):
         run(os.environ['DATABASE_URL'])
