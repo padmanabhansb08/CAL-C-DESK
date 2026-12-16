@@ -6,7 +6,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 import local_ocr
 import default_rosters
-from ffk_core import accounts, policy, backup, logs, validate, weekly
+from ffk_core import accounts, brand, policy, backup, logs, validate, weekly
 from ffk_core.scan_gate import ScanGate, Busy, TimedOut, warm_reader
 
 ROOT = Path(__file__).parent
@@ -130,6 +130,13 @@ def connect():
             raise RuntimeError('No account selected for this request.')
         return accounts.workspace(DB, owner)
     return _open(_full_setup)
+
+
+def current_brand():
+    """The design of the workspace this request reads."""
+    if not accounts.enabled():
+        return brand.without_accounts()
+    return get('brand') or 'general'
 
 
 def init_db():
@@ -382,22 +389,26 @@ class Handler(SimpleHTTPRequestHandler):
             if not self.host_allowed():
                 return self.reply(401, {'error': 'Open a current host link from your organizer.'})
             saved = json.loads(get('state') or '{"teams":[],"matches":[]}')
-            return self.reply(200, policy.host_view(saved))
+            return self.reply(200, {**policy.host_view(saved), 'brand': current_brand()})
         if self.path == '/api/wheel':
             # The final-map wheel: the organizer, or anyone with the host link (the broadcast screen), may watch.
             if not self.host_allowed():
                 return self.reply(401, {'error': 'Open a current host link from your organizer.'})
             spin = json.loads(get('map_spin') or 'null')
-            return self.reply(200, {'maps': WHEEL_MAPS, 'spin': spin, 'now': time.time()})
+            return self.reply(200, {'maps': WHEEL_MAPS, 'spin': spin, 'now': time.time(), 'brand': current_brand()})
         if self.path == '/api/session' and accounts.enabled():
             signed_in = self.authorized()
-            return self.reply(200, {'accounts': True, 'google': accounts.google_enabled(), 'authenticated': signed_in, 'setup': False,
+            design = brand.for_email(self.email) if signed_in else 'general'
+            # Stored with the workspace so its host and broadcast links, which carry no sign-in, look the same.
+            if signed_in and get('brand') != design:
+                put('brand', design)
+            return self.reply(200, {'brand': design, 'accounts': True, 'google': accounts.google_enabled(), 'authenticated': signed_in, 'setup': False,
                                     **({'email': self.email, 'accountId': account.owner, 'databaseId': account.owner,
                                         'persistentStorage': bool(accounts.postgres_url()) or storage_persistent()} if signed_in else {})})
         if self.path == '/api/session':
             setup = get('password') is None
             signed_in = self.authorized()
-            return self.reply(200, {'setup': setup, 'authenticated': signed_in, 'setupRequiresToken': setup and bool(os.environ.get('SETUP_TOKEN')),
+            return self.reply(200, {'brand': brand.without_accounts(), 'setup': setup, 'authenticated': signed_in, 'setupRequiresToken': setup and bool(os.environ.get('SETUP_TOKEN')),
                                     **({'persistentStorage': storage_persistent(), 'databaseId': database_id()} if signed_in else {})})
         if self.path == '/api/backup':
             # The whole tournament as one file the organizer keeps: survives a lost or wiped server.
@@ -535,7 +546,7 @@ class Handler(SimpleHTTPRequestHandler):
             spin = {'id': secrets.token_hex(8), 'maps': pool, 'result': secrets.choice(pool), 'at': time.time()}
             put('map_spin', json.dumps(spin))
             log.info('map wheel spun: %s from %s', spin['result'], ', '.join(pool))
-            return self.reply(200, {'maps': WHEEL_MAPS, 'spin': spin, 'now': time.time()})
+            return self.reply(200, {'maps': WHEEL_MAPS, 'spin': spin, 'now': time.time(), 'brand': current_brand()})
         if self.path == '/api/state/restore':
             # Replace the tournament with a backup file. The current database is copied first, so a wrong file
             # can itself be undone from the server's backups folder.
@@ -629,7 +640,7 @@ class Handler(SimpleHTTPRequestHandler):
                 row = db.execute('SELECT value FROM settings WHERE key=?', ('state',)).fetchone()
                 current = json.loads(row[0]) if row else {'teams': [], 'matches': []}
                 if entries is None:
-                    weekly.apply_set_a(current, slots)
+                    weekly.apply_set_a(current, slots, prefix='FFK ' if current_brand() == 'ffk' else '')
                 else:
                     week = weekly.apply_lobby(current, entries)
                     # Optional: the list is this week's Set A or Set B, so match reading looks for these 12 teams.

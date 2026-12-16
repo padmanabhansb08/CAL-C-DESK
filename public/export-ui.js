@@ -15,12 +15,12 @@ async function updatePoster(){const revision=++posterRevision,buttons=['#poster-
 function openPoster(){
   const m=resultMatch();if(!m)return toast('Save a verified match before creating the scoreboard.','error');
   const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(m.created)),opts=savedLabels(m);
-  modal(`<div class="panel-head"><h2>${m.isOverall?'Overall scoreboard artwork':'Scoreboard artwork'}</h2><button type="button" onclick="openExportChooser()">Back</button></div><p>${m.isOverall?'Overall totals across all '+m.matchCount+' saved matches. '+(m.rows.length>12?'The artwork has room for the top 12 of '+m.rows.length+' teams. Use “Full table” in Export for every team. ':''):'Team standings for this match on the FFK artwork. '}PLACE = placement points. FINISH = kills. TOTAL includes host adjustments.</p>
+  modal(`<div class="panel-head"><h2>${m.isOverall?'Overall scoreboard artwork':'Scoreboard artwork'}</h2><button type="button" onclick="openExportChooser()">Back</button></div><p>${m.isOverall?'Overall totals across all '+m.matchCount+' saved matches. '+(m.rows.length>12?'The artwork has room for the top 12 of '+m.rows.length+' teams. Use “Full table” in Export for every team. ':''):'Team standings for this match on the scoreboard artwork. '}PLACE = placement points. FINISH = kills. TOTAL includes host adjustments.</p>
     <form id="poster-form" class="form-grid"><label>Event date<input name="date" type="date" required value="${esc(opts.isoDate||date)}"></label><label>Week label<input name="week" value="${esc(opts.week||'03')}" maxlength="12"></label><label>Match label<input name="match" value="${esc(opts.match||(m.isOverall?'ALL':String(state.matches.indexOf(m)+1).padStart(2,'0')))}" maxlength="6"></label><label>Red highlighted teams<select name="highlight">${[0,4,6,12].map(n=>`<option value="${n}" ${(opts.highlight??6)===n?'selected':''}>${n===0?'None':'Top '+n}</option>`).join('')}</select></label></form>
     <div class="poster-preview"><canvas id="poster-canvas" aria-label="Live scoreboard artwork preview"></canvas></div><p id="poster-error" class="error" role="alert"></p>
-    <div class="actions"><button type="button" class="primary" id="poster-download" disabled>Download PNG ↓</button><button type="button" id="poster-pdf" disabled>Download PDF ↓</button></div><p class="caption">2364 × 1194 pixels · Labels are remembered for this match in this browser.</p>`,{wide:true,className:'brand-dialog'});
+    <div class="actions"><button type="button" class="primary" id="poster-download" disabled>Download PNG ↓</button><button type="button" id="poster-pdf" disabled>Download PDF ↓</button></div><p class="caption">${WarBrand.current.key==='ffk'?'2364':'1512'} × 1194 pixels · Labels are remembered for this match in this browser.</p>`,{wide:true,className:'brand-dialog'});
   $('#poster-form').oninput=updatePoster;$('#poster-form').onsubmit=e=>e.preventDefault();
-  const download=format=>{downloadCanvas($('#poster-canvas'),fileStem(m)+'-FFK-scoreboard',format);rememberLabels(m,{...posterOptions(),isoDate:$('#poster-form').date.value});};
+  const download=format=>{downloadCanvas($('#poster-canvas'),fileStem(m)+'-scoreboard',format);rememberLabels(m,{...posterOptions(),isoDate:$('#poster-form').date.value});};
   $('#poster-download').onclick=()=>download('png');$('#poster-pdf').onclick=()=>download('pdf');updatePoster();
 }
 // Kill graph artwork. Its matches: this match, a set on one day (the poster's "SET B · DAY 2"), a whole set, or all.
@@ -41,7 +41,7 @@ let killRevision=0;
 function openKillGraph(){
   const current=resultMatch(),{scopes,preferred}=killScopes(current);let saved={};try{saved=JSON.parse(localStorage.getItem(KILL_LABELS_KEY)||'{}');}catch{}
   const maps=['Bermuda','NexTerra','Purgatory','Kalahari','Solara','Alpine'];
-  modal(`<div class="panel-head"><h2>Kill graph artwork</h2><button type="button" onclick="openExportChooser()">Back</button></div><p>Team kills on the FFK WAR kill graph. Teams stand in slot order; the top fragger is gold and crowned. Kills come only from saved results.</p>
+  modal(`<div class="panel-head"><h2>Kill graph artwork</h2><button type="button" onclick="openExportChooser()">Back</button></div><p>Team kills on the kill graph. Teams stand in slot order; the top fragger is gold and crowned. Kills come only from saved results.</p>
     <form id="kill-form" class="form-grid"><label>Matches<select name="scope">${scopes.map(s=>`<option value="${esc(s.id)}" ${s===preferred?'selected':''}>${esc(s.label)}</option>`).join('')}</select></label>
     <label>Order<select name="order"><option value="slot" ${saved.order!=='kills'?'selected':''}>Slot order</option><option value="kills" ${saved.order==='kills'?'selected':''}>Most kills first</option></select></label>
     <label>Week<input name="week" maxlength="6" value="${esc(saved.week||'')}"></label><label>Season<input name="season" maxlength="6" value="${esc(saved.season||'')}"></label>
@@ -58,24 +58,24 @@ function openKillGraph(){
       try{localStorage.setItem(KILL_LABELS_KEY,JSON.stringify({week:form.week.value.trim(),season:form.season.value.trim(),day:form.day.value.trim(),order:form.order.value}));}catch{}}
     catch(e){if($('#kill-error'))$('#kill-error').textContent='Could not draw the kill graph: '+e.message;}};
   form.onsubmit=e=>e.preventDefault();form.oninput=e=>{if(e.target.name==='scope')fill();draw();};form.onchange=form.oninput;
-  const stem=()=>{const s=scope();return 'FFK-kill-graph-'+(s.stage?'set-'+s.stage+'-':'')+(s.date||s.id.replace(/[^a-z0-9]/gi,'-'));};
+  const stem=()=>{const s=scope();return 'kill-graph-'+(s.stage?'set-'+s.stage+'-':'')+(s.date||s.id.replace(/[^a-z0-9]/gi,'-'));};
   $('#kill-download').onclick=()=>downloadCanvas($('#kill-canvas'),stem(),'png');$('#kill-pdf').onclick=()=>downloadCanvas($('#kill-canvas'),stem(),'pdf');
   fill();draw();
 }
-function downloadPosterPDF(){const canvas=$('#poster-canvas');if(canvas?.width)downloadCanvas(canvas,fileStem(resultMatch())+'-FFK-scoreboard','pdf');}
+function downloadPosterPDF(){const canvas=$('#poster-canvas');if(canvas?.width)downloadCanvas(canvas,fileStem(resultMatch())+'-scoreboard','pdf');}
 
 // A plain, complete table image (every row), used for the full standings and the player leaderboard.
 async function tableCanvas({title,subtitle,headers,rows,widths,align}){
   if(document.fonts)await document.fonts.ready;
   const scale=2,width=1200,rowH=38,top=118,height=top+rowH*(rows.length+1)+56,canvas=document.createElement('canvas');canvas.width=width*scale;canvas.height=height*scale;
   const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.fillStyle='#0b0b0c';ctx.fillRect(0,0,width,height);
-  ctx.fillStyle='#e50914';ctx.fillRect(40,36,8,52);ctx.fillStyle='#fff';ctx.textBaseline='middle';ctx.font='800 34px "Barlow Condensed", sans-serif';ctx.fillText(String(title).toUpperCase(),62,52);
+  ctx.fillStyle=WarBrand.current.accent;ctx.fillRect(40,36,8,52);ctx.fillStyle='#fff';ctx.textBaseline='middle';ctx.font='800 34px "Barlow Condensed", sans-serif';ctx.fillText(String(title).toUpperCase(),62,52);
   ctx.fillStyle='#b8b3b3';ctx.font='500 17px "DM Sans", sans-serif';ctx.fillText(subtitle,62,80);
   const total=widths.reduce((a,b)=>a+b,0),cols=[];let x=40;widths.forEach(w=>{const cw=w/total*(width-80);cols.push([x,cw]);x+=cw;});
   const cell=(text,[cx,cw],y,i,font,color)=>{ctx.save();ctx.beginPath();ctx.rect(cx,y,cw,rowH);ctx.clip();ctx.font=font;ctx.fillStyle=color;const pad=10,right=align?.[i]==='right',value=fitText(ctx,String(text),cw-pad*2);ctx.textAlign=right?'right':'left';ctx.fillText(value,right?cx+cw-pad:cx+pad,y+rowH/2);ctx.restore();};
-  ctx.fillStyle='#8e0a0f';ctx.fillRect(40,top,width-80,rowH);headers.forEach((h,i)=>cell(h,cols[i],top,i,'700 16px "Barlow Condensed", sans-serif','#fff'));
+  ctx.fillStyle=WarBrand.current.accentDark;ctx.fillRect(40,top,width-80,rowH);headers.forEach((h,i)=>cell(h,cols[i],top,i,'700 16px "Barlow Condensed", sans-serif','#fff'));
   rows.forEach((row,r)=>{const y=top+rowH*(r+1);ctx.fillStyle=r%2?'#151213':'#1c1819';ctx.fillRect(40,y,width-80,rowH);row.forEach((v,i)=>cell(v,cols[i],y,i,(i===row.length-1?'700':'500')+' 17px "DM Sans", sans-serif',i===row.length-1?'#ffcd2e':'#fff'));});
-  ctx.fillStyle='#8f8a8a';ctx.font='500 13px "DM Sans", sans-serif';ctx.textAlign='left';ctx.fillText('FFK WAR DESK · '+new Date().toLocaleDateString('en-IN'),40,height-26);
+  ctx.fillStyle='#8f8a8a';ctx.font='500 13px "DM Sans", sans-serif';ctx.textAlign='left';ctx.fillText(WarBrand.current.top+' · '+new Date().toLocaleDateString('en-IN'),40,height-26);
   return canvas;
 }
 // Shrinks nothing; trims with an ellipsis so text never leaves its cell.
@@ -110,10 +110,10 @@ function openExportChooser(){
   modal(`<div class="panel-head"><div><span class="caption">${esc(match.isOverall?'Overall points table':match.name)}</span><h2>Export ${esc(view.toLowerCase())}</h2></div><button type="button" onclick="closeModal()">Close</button></div>
     <section class="export-data export-view"><div><strong>${esc(view)}${teams&&match.isOverall?` · all ${match.rows.length} teams`:''}</strong><p>Exactly what is on screen${tab==='players'?', every player':teams?', every team':''}.</p></div><div class="actions"><button type="button" class="primary" data-export="png">${uiIcon('image',{size:'sm'})} <span>PNG</span></button><button type="button" data-export="pdf">${uiIcon('download',{size:'sm'})} <span>PDF</span></button><button type="button" id="choose-csv">${uiIcon('download',{size:'sm'})} <span>CSV</span></button></div></section>
     <h3 class="export-section-title">Kill graph artwork</h3>
-    <div class="export-templates"><button type="button" class="export-template" id="choose-killgraph"><span class="export-layout-preview" aria-hidden="true">${uiIcon('leaderboard',{size:'md'})}</span><span><strong>FFK kill graph</strong><small>Team kills by slot · a match, a set day or a whole set · PNG or PDF</small></span>${uiIcon('chevron_right',{size:'sm'})}</button></div>
+    <div class="export-templates"><button type="button" class="export-template" id="choose-killgraph"><span class="export-layout-preview" aria-hidden="true">${uiIcon('leaderboard',{size:'md'})}</span><span><strong>${WarBrand.current.key==='ffk'?'FFK kill graph':'Kill graph'}</strong><small>Team kills by slot · a match, a set day or a whole set · PNG or PDF</small></span>${uiIcon('chevron_right',{size:'sm'})}</button></div>
     <h3 class="export-section-title">Scoreboard artwork${teams?'':' · team standings'}</h3>
     ${teams?'':`<p class="caption">Artwork always shows team standings, not the ${esc(view.toLowerCase())}.</p>`}
-    <div class="export-templates"><button type="button" class="export-template" id="choose-original"><img src="assets/scoreboard-reference.png" alt=""><span><strong>FFK scoreboard artwork</strong><small>${match.isOverall&&match.rows.length>12?'Top 12 of '+match.rows.length+' teams':'Team standings'} · PNG or PDF</small></span>${uiIcon('chevron_right',{size:'sm'})}</button>
+    <div class="export-templates"><button type="button" class="export-template" id="choose-original">${WarBrand.current.key==='ffk'?'<img src="assets/scoreboard-reference.png" alt="">':`<span class="export-layout-preview" aria-hidden="true">${uiIcon('image',{size:'md'})}</span>`}<span><strong>${WarBrand.current.key==='ffk'?'FFK scoreboard artwork':'Scoreboard artwork'}</strong><small>${match.isOverall&&match.rows.length>12?'Top 12 of '+match.rows.length+' teams':'Team standings'} · PNG or PDF</small></span>${uiIcon('chevron_right',{size:'sm'})}</button>
     ${custom.map(t=>`<div class="export-template-row"><button type="button" class="export-template" data-custom-template="${esc(t.id)}"><img src="${esc(t.image)}" alt=""><span><strong>${esc(t.name)}</strong><small>Saved in this browser · team standings</small></span>${uiIcon('chevron_right',{size:'sm'})}</button><button type="button" class="danger template-delete" data-delete-template="${esc(t.id)}" aria-label="Delete template ${esc(t.name)}">${uiIcon('delete',{size:'sm'})}</button></div>`).join('')}
     <button type="button" class="export-template add-template" id="choose-add"><span class="export-layout-preview add-template-preview" aria-hidden="true">${uiIcon('add',{size:'md'})}</span><span><strong>Add template</strong><small>Upload artwork and place the results table</small></span>${uiIcon('chevron_right',{size:'sm'})}</button></div>
     <details class="template-tools"><summary>Manage saved templates${custom.length?' · '+custom.length:''}</summary><p class="caption">${custom.length} template${custom.length===1?'':'s'} using about ${usage} of this browser’s storage. Move them to another browser with a template file.</p><div class="actions"><button type="button" id="templates-export" ${custom.length?'':'disabled'}>Save template file</button><label class="button-like">Load template file<input type="file" id="templates-import" accept="application/json,.json" class="native-file-input"></label></div></details>`,{width:'min(780px,96vw)',className:'brand-dialog'});

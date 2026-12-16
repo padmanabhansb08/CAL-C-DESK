@@ -1,0 +1,16 @@
+/* Which half of the shared markup shows, and the general design's colour (blue where FFK is red). */
+html:not([data-brand="ffk"]) [data-ffk], html[data-brand="ffk"] [data-general] { display: none !important; }
+
+html:not([data-brand="ffk"]) {
+  --c-red: #2f6bff;       --c-red-rgb: 47 107 255;
+  --c-red-text: #86a8ff;
+  --c-red-hover: #4a7fff; --c-red-hover-rgb: 74 127 255;
+  --c-red-press: #1f52d6; --c-red-press-rgb: 31 82 214;
+  --c-red-muted: #14224a; --c-red-muted-rgb: 20 34 74;
+  --ffk-red: #2f6bff; --ffk-red-hot: #6d9bff; --ffk-dark-red: #16327a;
+}
+/* The live screens paint their red atmosphere directly: turn just those layers blue. */
+html:not([data-brand="ffk"]) :is(.ffk-smoke, #bolts, #embers, #bc-bolts, #bc-embers, #rim, .wheel-glow, #pointer) { filter: hue-rotate(222deg); }
+.general-brand { display: flex; align-items: center; gap: 18px; font: 800 58px/0.9 var(--display, "Barlow Condensed", sans-serif); color: #fff; letter-spacing: .03em; }
+.general-brand img { width: 96px; height: 96px; }
+.general-brand small { display: block; margin-top: 8px; font-size: 20px; letter-spacing: .24em; color: var(--ffk-red-hot, #6d9bff); }

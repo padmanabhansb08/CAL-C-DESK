@@ -66,17 +66,19 @@
 
   async function render(canvas,list,options={}){
     if(document.fonts)await document.fonts.ready;
+    const ffk=root.WarBrand?.current.key==='ffk';
     canvas.width=W;canvas.height=H;const ctx=canvas.getContext('2d'),rand=rng(list.reduce((n,r)=>n*31+r.kills+String(r.name).length,7)||7);
     const mapKey=String(options.map||'').toLowerCase().replace(/[^a-z]/g,'');
-    const [art,mascot]=await Promise.all([MAP_ART[mapKey]?image('assets/'+MAP_ART[mapKey]).catch(()=>null):null,image('assets/mascot-badge.png').catch(()=>null)]);
+    const line=ffk?'#ff2a2a':'#4a7fff';
+    const [art,mascot]=await Promise.all([MAP_ART[mapKey]?image('assets/'+MAP_ART[mapKey]).catch(()=>null):null,ffk?image('assets/mascot-badge.png').catch(()=>null):null]);
 
     // ---- Background: deep red, the map toned red on the right, a few bolts at the edges only.
-    const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#3d0406');bg.addColorStop(.5,'#1c0203');bg.addColorStop(1,'#0a0101');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
-    const glow=ctx.createRadialGradient(W*.3,H*.55,40,W*.3,H*.55,W*.55);glow.addColorStop(0,'rgba(200,10,10,.35)');glow.addColorStop(1,'rgba(200,10,10,0)');ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+    const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,ffk?'#3d0406':'#0b1a40');bg.addColorStop(.5,ffk?'#1c0203':'#081026');bg.addColorStop(1,ffk?'#0a0101':'#04060c');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+    const glow=ctx.createRadialGradient(W*.3,H*.55,40,W*.3,H*.55,W*.55);glow.addColorStop(0,ffk?'rgba(200,10,10,.35)':'rgba(47,107,255,.3)');glow.addColorStop(1,ffk?'rgba(200,10,10,0)':'rgba(47,107,255,0)');ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
     if(art){
       // Tint the map red on its own layer, then fade that layer out to the left and bottom, so no hard edges.
       const side=1000,layer=document.createElement?document.createElement('canvas'):null,off=layer||new canvas.constructor(side,side);off.width=side;off.height=side;
-      const o=off.getContext('2d');o.drawImage(art,0,0,side,side);o.globalCompositeOperation='multiply';o.fillStyle='#a51414';o.fillRect(0,0,side,side);
+      const o=off.getContext('2d');o.drawImage(art,0,0,side,side);o.globalCompositeOperation='multiply';o.fillStyle=ffk?'#a51414':'#1c47b8';o.fillRect(0,0,side,side);
       o.globalCompositeOperation='destination-in';const mx=o.createLinearGradient(0,0,side*.55,0);mx.addColorStop(0,'rgba(0,0,0,0)');mx.addColorStop(1,'rgba(0,0,0,1)');o.fillStyle=mx;o.fillRect(0,0,side,side);
       const my=o.createLinearGradient(0,side*.45,0,side*.78);my.addColorStop(0,'rgba(0,0,0,1)');my.addColorStop(1,'rgba(0,0,0,0)');o.fillStyle=my;o.fillRect(0,0,side,side);
       ctx.save();ctx.globalAlpha=.6;ctx.drawImage(off,W-side+40,-230);ctx.restore();}
@@ -87,8 +89,8 @@
     if(mascot){const mh=230,mw=mascot.width/mascot.height*mh;ctx.save();ctx.shadowColor='rgba(0,0,0,.85)';ctx.shadowBlur=22;ctx.drawImage(mascot,x,22,mw,mh);ctx.restore();x+=mw+34;}
     const red=ctx.createLinearGradient(0,40,0,250);red.addColorStop(0,'#ff4436');red.addColorStop(1,'#b00000');
     const silver=ctx.createLinearGradient(0,150,0,250);silver.addColorStop(0,'#ffffff');silver.addColorStop(1,'#b4b4b4');
-    ctx.globalAlpha=1;ctx.font=display(112);const brandW=Math.max(ctx.measureText('FFK').width,ctx.measureText('WAR').width)+30;
-    slanted(ctx,()=>{ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.font=display(112);strokeFill(ctx,'FFK',0,0,red,'#160000',10);strokeFill(ctx,'WAR',8,108,silver,'#160000',10);},x,128);
+    ctx.globalAlpha=1;let brandW=-40;if(ffk){ctx.font=display(112);brandW=Math.max(ctx.measureText('FFK').width,ctx.measureText('WAR').width)+30;
+    slanted(ctx,()=>{ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.font=display(112);strokeFill(ctx,'FFK',0,0,red,'#160000',10);strokeFill(ctx,'WAR',8,108,silver,'#160000',10);},x,128);}
     x+=brandW+40;
     const meta=[options.week&&'WEEK '+options.week,options.season&&'SEASON '+options.season].filter(Boolean).join('  ·  ');
     const ribbon=[options.set,options.day].filter(Boolean);
@@ -98,14 +100,14 @@
     if(meta)slanted(ctx,()=>{ctx.font=display(44,700);ctx.textAlign='left';strokeFill(ctx,meta,4,0,'#ffffff','#000',6);},x+4,52);
     slanted(ctx,()=>{ctx.font=display(tSize);ctx.textAlign='left';ctx.shadowColor='rgba(255,180,0,.45)';ctx.shadowBlur=26;strokeFill(ctx,title,0,0,gold,'#3a0000',14);},x,titleBase);
     if(ribbon.length){ctx.font=display(58);const gap=36,widths=ribbon.map(t=>ctx.measureText(t).width),total=widths.reduce((a,b)=>a+b,0)+gap*(ribbon.length-1)+70,cx=x+total/2+10,cy=232;
-      brush(ctx,cx,cy,total+40,74,'#c80000',rand,-.02);brush(ctx,cx,cy,total,56,'#5a0000',rand,-.02);
-      ctx.save();ctx.translate(x+26,cy);ctx.fillStyle='#ff2a2a';ctx.beginPath();ctx.arc(0,-8,17,Math.PI,0);ctx.lineTo(0,24);ctx.closePath();ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke();ctx.beginPath();ctx.arc(0,-8,6,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.restore();
+      brush(ctx,cx,cy,total+40,74,ffk?'#c80000':'#2f6bff',rand,-.02);brush(ctx,cx,cy,total,56,ffk?'#5a0000':'#16327a',rand,-.02);
+      ctx.save();ctx.translate(x+26,cy);ctx.fillStyle=ffk?'#ff2a2a':'#2f6bff';ctx.beginPath();ctx.arc(0,-8,17,Math.PI,0);ctx.lineTo(0,24);ctx.closePath();ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke();ctx.beginPath();ctx.arc(0,-8,6,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.restore();
       let tx=x+60;ribbon.forEach((t,i)=>{slanted(ctx,()=>{ctx.font=display(58);ctx.textAlign='left';ctx.textBaseline='middle';strokeFill(ctx,t,0,2,i===0?'#ffffff':'#ffe14d','#1a0000',7);},tx,cy);tx+=widths[i]+gap;});}
     // Right side: tagline and map name.
-    ctx.save();ctx.translate(1770,96);ctx.rotate(-.1);brush(ctx,0,0,250,150,'rgba(8,0,0,.85)',rand);ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.font=display(40);ctx.fillStyle='#fff';ctx.fillText('ONE TEAM',0,-36);ctx.fillText('ONE DREAM',0,4);ctx.font=display(48);ctx.fillStyle='#ff2a2a';ctx.fillText('FFK',0,46);ctx.restore();
+    if(ffk){ctx.save();ctx.translate(1770,96);ctx.rotate(-.1);brush(ctx,0,0,250,150,'rgba(8,0,0,.85)',rand);ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.font=display(40);ctx.fillStyle='#fff';ctx.fillText('ONE TEAM',0,-36);ctx.fillText('ONE DREAM',0,4);ctx.font=display(48);ctx.fillStyle='#ff2a2a';ctx.fillText('FFK',0,46);ctx.restore();}
     if(options.map){const name=String(options.map).toUpperCase();ctx.font=display(64);const w=Math.min(380,ctx.measureText(name).width+70);
-      brush(ctx,1690,262,w+20,92,'#650000',rand,-.08);brush(ctx,1690,262,w,74,'#d00000',rand,-.08);
+      brush(ctx,1690,262,w+20,92,ffk?'#650000':'#16327a',rand,-.08);brush(ctx,1690,262,w,74,ffk?'#d00000':'#2f6bff',rand,-.08);
       slanted(ctx,()=>{ctx.font=display(fitSize(ctx,name,w-40,64,30));ctx.textAlign='center';ctx.textBaseline='middle';strokeFill(ctx,name,0,2,'#fff','#1a0000',7);},1690,262);}
 
     // ---- Chart. Bars stand on the floor; height is kills only.
@@ -113,8 +115,8 @@
     const max=Math.max(1,...list.map(r=>r.kills)),step=niceStep(max),axisMax=Math.ceil(max/step)*step,yOf=v=>floor-(floor-top)*v/axisMax;
     ctx.save();ctx.textAlign='right';ctx.textBaseline='middle';ctx.font=display(30,700);
     for(let v=0;v<=axisMax+1e-9;v+=step){const y=yOf(v);ctx.strokeStyle=v===0?'rgba(255,255,255,0)':'rgba(255,255,255,.14)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(plotL-8,y);ctx.lineTo(plotR,y);ctx.stroke();strokeFill(ctx,String(Math.round(v*10)/10),plotL-26,y,'#ffffff','#000',5);}
-    ctx.strokeStyle='#ff2a2a';ctx.shadowColor='#ff0000';ctx.shadowBlur=12;ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(plotL-8,floor);ctx.lineTo(plotL-8,top-50);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(plotL-8,top-70);ctx.lineTo(plotL-21,top-44);ctx.lineTo(plotL+5,top-44);ctx.closePath();ctx.fillStyle='#ff2a2a';ctx.fill();ctx.restore();
+    ctx.strokeStyle=line;ctx.shadowColor=ffk?'#ff0000':line;ctx.shadowBlur=12;ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(plotL-8,floor);ctx.lineTo(plotL-8,top-50);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(plotL-8,top-70);ctx.lineTo(plotL-21,top-44);ctx.lineTo(plotL+5,top-44);ctx.closePath();ctx.fillStyle=line;ctx.fill();ctx.restore();
 
     const best=Math.max(...list.map(r=>r.kills));let colorIndex=0;
     // Names: "FFK " shown as a small tag, the rest at ONE size for every team.
@@ -140,12 +142,12 @@
       slanted(ctx,()=>{ctx.font=display(nameSize);ctx.textAlign='center';ctx.textBaseline='middle';strokeFill(ctx,big,0,0,'#ffffff',shade(color,-.25),6);},cx,floor+68);
     });
     // Floor.
-    ctx.save();ctx.strokeStyle='#ff3a2a';ctx.shadowColor='#ff1a1a';ctx.shadowBlur=18;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(plotL-8,floor);ctx.lineTo(plotR,floor);ctx.stroke();ctx.restore();
+    ctx.save();ctx.strokeStyle=ffk?'#ff3a2a':line;ctx.shadowColor=ffk?'#ff1a1a':line;ctx.shadowBlur=18;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(plotL-8,floor);ctx.lineTo(plotR,floor);ctx.stroke();ctx.restore();
 
     // ---- Footer, centred.
-    brush(ctx,W/2,1000,560,58,'rgba(170,0,0,.92)',rand,-.02);
-    slanted(ctx,()=>{ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=display(62);strokeFill(ctx,'FFK WAR',0,0,red,'#160000',9);},W/2,994);
-    slanted(ctx,()=>{ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=display(38);strokeFill(ctx,options.footer||'STRONGER TOGETHER',0,0,'#ffffff','#160000',7);},W/2,1046);
+    brush(ctx,W/2,1000,560,58,ffk?'rgba(170,0,0,.92)':'rgba(28,71,184,.92)',rand,-.02);
+    slanted(ctx,()=>{ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=display(62);strokeFill(ctx,ffk?'FFK WAR':'WAR DESK',0,0,ffk?red:'#ffffff','#160000',9);},W/2,994);
+    slanted(ctx,()=>{ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=display(38);strokeFill(ctx,options.footer||(ffk?'STRONGER TOGETHER':'TOURNAMENT RESULTS'),0,0,'#ffffff','#160000',7);},W/2,1046);
     return canvas;
   }
   const api={render,rows,size:{width:W,height:H}};

@@ -11,11 +11,11 @@
   // ---------- Stage (built once) ----------
   const CROWN=`<svg viewBox="0 0 64 40" aria-hidden="true"><path d="M6 36 L2 8 L18 20 L32 2 L46 20 L62 8 L58 36 Z" fill="none" stroke="#f5f5f5" stroke-width="4" stroke-linejoin="round"/><circle cx="2" cy="8" r="3" fill="#f5f5f5"/><circle cx="32" cy="2" r="3" fill="#f5f5f5"/><circle cx="62" cy="8" r="3" fill="#f5f5f5"/><path d="M14 30 H50" stroke="#ff2a1a" stroke-width="4"/></svg>`;
   // Brand lockup: the channel avatar in a glowing red ring, a white crown, and the FFK PRASANTH wordmark.
-  const BRAND=(tag)=>`<div class="ffk-brand"><span class="ffk-ring"><img src="assets/ffk-avatar.jpg" alt=""></span><div class="ffk-word"><i class="ffk-crown">${CROWN}</i><b>FFK</b><strong>PRASANTH</strong><span class="ffk-tag">${tag}</span></div></div>`;
+  const BRAND=(tag)=>WarBrand.current.key!=='ffk'?`<div class="general-brand"><img src="assets/desk-logo.svg" alt=""><div>WAR DESK<small>${tag}</small></div></div>`:`<div class="ffk-brand"><span class="ffk-ring"><img src="assets/ffk-avatar.jpg" alt=""></span><div class="ffk-word"><i class="ffk-crown">${CROWN}</i><b>FFK</b><strong>PRASANTH</strong><span class="ffk-tag">${tag}</span></div></div>`;
   function build(){
     document.body.classList.add('bc-on');
     const vp=document.createElement('div');vp.id='bc-viewport';
-    vp.innerHTML=`<div id="bc-stage" aria-live="polite"><div class="ffk-smoke" aria-hidden="true"></div><img class="bc-mascot" src="assets/ffk-mascot.webp" alt="" aria-hidden="true"><i class="ffk-slash tl" aria-hidden="true"></i><i class="ffk-slash br" aria-hidden="true"></i>
+    vp.innerHTML=`<div id="bc-stage" aria-live="polite"><div class="ffk-smoke" aria-hidden="true"></div><img class="bc-mascot" data-ffk src="assets/ffk-mascot.webp" alt="" aria-hidden="true"><i class="ffk-slash tl" aria-hidden="true"></i><i class="ffk-slash br" aria-hidden="true"></i>
       <canvas id="bc-bolts" width="1920" height="1080" aria-hidden="true"></canvas><canvas id="bc-embers" width="1920" height="1080" aria-hidden="true"></canvas>
       <section class="bc-left"><div class="bc-title"><span class="bc-chip" id="bc-chip"></span><h1 id="bc-h1"></h1><p class="bc-context" id="bc-context"></p></div><div id="bc-body"></div></section>
       <aside class="bc-right"><header class="bc-brand">${BRAND('LIVE STANDINGS')}</header><div id="bc-cards"></div></aside>
@@ -79,7 +79,7 @@
   function bracket(state,teamName){
     const w=state.war||{},cs=w.csFormat==='page-playoff-v1'?(w.cs||{}):{},seeds=w.qualified?.C||[];
     const fx=(k,label,pair)=>{const r=cs[k];return `<article class="bc-fixture${r?' done':''}"><h3>${label}</h3>${pair.map((id,i)=>`<div class="${r?.winner&&r.winner===id?'win':r?'lose':''}"><span>${esc(id?teamName(id):'TO BE DECIDED')}</span><b>${r?r.scores[i]:'–'}</b></div>`).join('')}</article>`;};
-    return `${cs.final?`<div class="bc-champion">${CROWN}<span>FFK WAR CHAMPION</span><strong>${esc(teamName(cs.final.winner))}</strong></div>`:''}
+    return `${cs.final?`<div class="bc-champion">${CROWN}<span>${WarBrand.current.champion}</span><strong>${esc(teamName(cs.final.winner))}</strong></div>`:''}
       <div class="bc-bracket"><div class="bc-col">${fx('q1','QUALIFIER 1',[seeds[0],seeds[1]])}${fx('eliminator','ELIMINATOR',[seeds[2],seeds[3]])}</div>
       <div class="bc-col mid">${fx('q2','QUALIFIER 2',[cs.q1?.loser,cs.eliminator?.winner])}</div><div class="bc-col end">${fx('final','GRAND FINAL',[cs.q1?.winner,cs.q2?.winner])}</div></div>`;
   }

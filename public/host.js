@@ -24,7 +24,7 @@
  function finals(){
   const w=state.war||{},cs=w.csFormat==='page-playoff-v1'?(w.cs||{}):{},seeds=w.qualified?.C||[];
   const fixtures=[['q1','Qualifier 1',[seeds[0],seeds[1]]],['eliminator','Eliminator',[seeds[2],seeds[3]]],['q2','Qualifier 2',[cs.q1?.loser,cs.eliminator?.winner]],['final','Grand Final',[cs.q1?.winner,cs.q2?.winner]]];
-  $('#finals').innerHTML=`${cs.final?`<div class="finals-champion"><span>FFK WAR CHAMPION</span><strong>${esc(teamName(cs.final.winner))}</strong></div>`:''}<div class="finals-grid">${fixtures.map(([k,label,pair])=>{const r=cs[k];return `<article class="finals-fixture${r?' is-done':''}"><h3>${label}</h3>${pair.map((id,i)=>`<div class="${r?.winner&&r.winner===id?'winner':''}"><span>${esc(id?teamName(id):'To be decided')}</span><b>${r?r.scores[i]:'–'}</b></div>`).join('')}</article>`;}).join('')}</div>`;
+  $('#finals').innerHTML=`${cs.final?`<div class="finals-champion"><span>${WarBrand.current.champion}</span><strong>${esc(teamName(cs.final.winner))}</strong></div>`:''}<div class="finals-grid">${fixtures.map(([k,label,pair])=>{const r=cs[k];return `<article class="finals-fixture${r?' is-done':''}"><h3>${label}</h3>${pair.map((id,i)=>`<div class="${r?.winner&&r.winner===id?'winner':''}"><span>${esc(id?teamName(id):'To be decided')}</span><b>${r?r.scores[i]:'–'}</b></div>`).join('')}</article>`;}).join('')}</div>`;
  }
  function render(){
   const set=stage(),scoped=stageState(set);
@@ -47,7 +47,7 @@
   $('#team-select').innerHTML=teams.map(t=>`<option value="${esc(t.teamId)}" ${t.teamId===chosen?'selected':''}>${esc(t.teamName)}</option>`).join('');spotlight();
   $('#fraggers').innerHTML=players.slice(0,8).map(p=>`<article><span>#${players.findIndex(x=>x.kills===p.kills)+1}</span><div><strong>${esc(p.name)}</strong><small>${esc(p.teamName)}</small></div><b>${p.kills}<small>KILLS</small></b></article>`).join('')||'<p>No player results yet.</p>';
  }
- function apply(data){const signature=JSON.stringify(data);if(signature!==last){state=data;last=signature;render();}}
+ function apply(data){WarBrand.apply(data.brand);const signature=JSON.stringify(data);if(signature!==last){state=data;last=signature;render();}}
  async function refresh(){
   if(loading||held)return;loading=true;
   try{const r=await fetch('/api/host/state',{headers:key?{'X-Host-Key':key}:{},cache:'no-store'});const data=await r.json();if(!r.ok)throw Error(data.error||'Unable to load results');

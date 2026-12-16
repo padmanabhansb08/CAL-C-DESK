@@ -1,6 +1,7 @@
 """Customer accounts against a stand-in Supabase: sign-up, sign-in, Google, and above all that one account can never
 read or change another's tournament. Runs on per-account SQLite files, and on Postgres too when DATABASE_URL is set."""
 import http.client
+import hashlib
 import json
 import os
 import socket
@@ -89,7 +90,9 @@ def run(database_url):
     with tempfile.TemporaryDirectory() as tmp:
         env = {**os.environ, 'DB_PATH': str(Path(tmp) / 'main.sqlite3'), 'PORT': str(port), 'BACKUP_HOURS': '0',
                'FFK_RELAUNCHED': '1', 'PYTHONUTF8': '1', 'DATABASE_URL': database_url,
-               'SUPABASE_URL': f'http://127.0.0.1:{fake.server_port}', 'SUPABASE_ANON_KEY': 'anon'}
+               'SUPABASE_URL': f'http://127.0.0.1:{fake.server_port}', 'SUPABASE_ANON_KEY': 'anon',
+               # Asha stands in for the owner of the FFK design.
+               'FFK_OWNER_SHA256': hashlib.sha256(ASHA.encode()).hexdigest()}
         proc = subprocess.Popen([sys.executable, str(ROOT / 'server.py')], cwd=ROOT, env=env,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
@@ -105,6 +108,7 @@ def run(database_url):
 
             status, session = stranger.call('/api/session')
             assert session['accounts'] and not session['authenticated'], session
+            assert session['brand'] == 'general', 'the sign-in screen is the general design'
             assert stranger.call('/api/state')[0] == 401
             assert stranger.call('/api/login', {'password': 'a-long-password'})[0] == 404, 'the single-password door is closed'
             assert stranger.call('/api/account/signup', {'email': NEW, 'password': 'short'})[0] == 400
@@ -116,6 +120,8 @@ def run(database_url):
             assert asha.call('/api/account/signin', {'email': ASHA, 'password': 'correct-horse-battery'})[0] == 200
             assert ben.call('/api/account/signin', {'email': BEN, 'password': 'correct-horse-battery'})[0] == 200
             assert asha.call('/api/session')[1]['email'] == ASHA
+            assert asha.call('/api/session')[1]['brand'] == 'ffk'
+            assert ben.call('/api/session')[1]['brand'] == 'general'
             assert asha.call('/api/state')[1] == {'teams': [], 'matches': []}, 'a new account starts empty'
 
             team = {'id': 'team-asha', 'name': 'ASHA SQUAD', 'players': [{'id': f'p{i}', 'name': f'P{i}'} for i in range(4)]}
@@ -128,6 +134,8 @@ def run(database_url):
             asha_key = asha.call('/api/host/access', {})[1]['key']
             ben_key = ben.call('/api/host/access', {})[1]['key']
             screen = Client(port)
+            assert screen.call('/api/host/state', headers={'X-Host-Key': asha_key})[1]['brand'] == 'ffk', 'host screens match their owner'
+            assert screen.call('/api/wheel', headers={'X-Host-Key': ben_key})[1]['brand'] == 'general'
             assert screen.call('/api/host/state', headers={'X-Host-Key': asha_key})[1]['teams'][0]['name'] == 'ASHA SQUAD'
             assert screen.call('/api/host/state', headers={'X-Host-Key': ben_key})[1]['teams'] == []
             forged = asha_key.split('.')[0] + '.' + ben_key.split('.')[1]
@@ -135,6 +143,8 @@ def run(database_url):
             assert screen.call('/api/host/state', headers={'X-Host-Key': '../../x.y'})[0] == 401
             assert screen.call('/api/state', headers={'X-Host-Key': asha_key})[0] == 401, 'a host link cannot open the desk'
 
+            listed = '\n'.join('P%d, Q%d, R%d, S%d' % (i, i, i, i) for i in range(2))
+            assert ben.call('/api/slots', {'text': listed})[1]['teams'][0]['name'] == 'P0', 'no FFK prefix outside the FFK account'
             google = Client(port)
             status, start = google.call('/auth/google')
             assert status == 302 and 'code_challenge=' in start['location'] and google.cookies['ffk_pkce'], start

@@ -26,7 +26,7 @@ function accountAuth(session){
   const show=(mode,message='')=>{
     const m=MODES[mode],link=(to,text)=>`<button type="button" class="account-link" data-mode="${to}">${text}</button>`;
     $('#app').innerHTML=`<main class="login">
-      <section class="login-brand"><img class="login-badge" src="assets/mascot-badge.png" alt="" width="508" height="424"><p class="login-wordmark">FFK War Desk</p><p class="login-tagline">Results, standings and exports for your Free Fire tournaments.</p></section>
+      <section class="login-brand"><img class="login-badge" src="${WarBrand.current.loginBadge}" alt="" width="508" height="424"><p class="login-wordmark">${WarBrand.current.name}</p><p class="login-tagline">${WarBrand.current.tagline}</p></section>
       <section class="login-panel" aria-labelledby="login-heading">
         <h1 id="login-heading">${m.title}</h1>
         ${session.google&&(mode==='signin'||mode==='signup')?'<a class="account-google" href="/auth/google">Continue with Google</a><p class="account-or">or use your email</p>':''}

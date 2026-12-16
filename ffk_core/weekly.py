@@ -128,7 +128,7 @@ def apply_lobby(state, entries):
     return week
 
 
-def apply_set_a(state, slots=None, suggest=True):
+def apply_set_a(state, slots=None, suggest=True, prefix='FFK '):
     """Make the poster teams current and, unless `suggest` is False, suggest them as the set. `slots` defaults to
     this week's built-in list.
 
@@ -139,13 +139,13 @@ def apply_set_a(state, slots=None, suggest=True):
     for members in slots:
         team = _find_team(teams, taken, members[0])
         if team is None:
-            team = {'id': str(uuid.uuid4()), 'name': 'FFK ' + members[0], 'players': []}
+            team = {'id': str(uuid.uuid4()), 'name': prefix + members[0], 'players': []}
             teams.append(team)
         taken.add(team['id'])
         previous = team.get('players', [])
         players = []
         for i, member in enumerate(members):
-            name = 'FFK ' + member
+            name = prefix + member
             old = next((p for p in previous if key(p['name']) == key(name)), None)
             player = dict(old) if old else {'id': str(uuid.uuid4())}
             player.update(name=name, isCaptain=i == 0)

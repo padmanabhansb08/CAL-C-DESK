@@ -39,3 +39,7 @@ as files on the server and need a persistent disk.
 - The screens and graphics still carry the FFK Prasanth name and artwork.
 - There is no billing yet: every confirmed account has full access.
 - Screenshot reading needs real processor power; a free server is far too slow for paying customers.
+
+## Two designs
+
+Everyone sees the general War Desk design. The FFK Prasanth design (artwork, colours, links, exports, stream screens) appears only for the owner account, recognised by its confirmed email. To give another address the FFK design, set `FFK_OWNER_SHA256` to the SHA-256 of that email in lower case. Without accounts (password mode), set `BRAND=ffk`.

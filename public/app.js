@@ -21,7 +21,7 @@ let serverError=null,state={teams:[],matches:[]}, page=lastPage(), selected=null
 
 // Heavy tools load on first use, in order: the screenshot reader on the results check page, the export
 // tools when Export is chosen, and the in-browser reader only when the server cannot read screenshots.
-const MODULES={reader:['digit-templates.js?v=2','layout.js?v=1','ocr.js?v=16','ocr-learning.js?v=1','ocr-batch.js?v=1','panel-editor.js?v=2'],export:['scoreboard.js?v=5','killgraph.js?v=1','scoreboard-pdf.js?v=4','templates.js?v=2','export-ui.js?v=5'],tesseract:['vendor/tesseract.min.js']};
+const MODULES={reader:['digit-templates.js?v=2','layout.js?v=1','ocr.js?v=16','ocr-learning.js?v=1','ocr-batch.js?v=1','panel-editor.js?v=2'],export:['scoreboard.js?v=6','killgraph.js?v=2','scoreboard-pdf.js?v=4','templates.js?v=2','export-ui.js?v=6'],tesseract:['vendor/tesseract.min.js']};
 const loadedModules={},loadedScripts=new Set();
 // A failed group can be retried: scripts that already ran are skipped, so only the missing ones are requested again.
 function loadModules(name){
@@ -136,16 +136,16 @@ async function go(next){if(busy){toast('Wait for screenshot reading to finish.',
 
 window.addEventListener('beforeunload',e=>{if(busy||(draft&&(!window.isMatchDraftSaved||!window.isMatchDraftSaved()))){e.preventDefault();e.returnValue='';}});
 
-async function init(){try{const session=await api('session');window.accountMode=!!session.accounts;if(!session.authenticated)return session.accounts?accountAuth(session):auth(session.setup,session.setupRequiresToken);if(session.accounts)claimBrowser(session.accountId);storageTemporary=session.persistentStorage===false;databaseId=session.databaseId||null;state=await api('state');render();offerLocalCopy();}catch(e){$('#app').innerHTML='<div class="auth"><h1>Unable to connect</h1><p>'+esc(e.message)+'</p><button onclick="location.reload()">Retry</button></div>';}}
+async function init(){try{const session=await api('session');window.accountMode=!!session.accounts;WarBrand.apply(session.brand);if(!session.authenticated)return session.accounts?accountAuth(session):auth(session.setup,session.setupRequiresToken);if(session.accounts)claimBrowser(session.accountId);storageTemporary=session.persistentStorage===false;databaseId=session.databaseId||null;state=await api('state');render();offerLocalCopy();}catch(e){$('#app').innerHTML='<div class="auth"><h1>Unable to connect</h1><p>'+esc(e.message)+'</p><button onclick="location.reload()">Retry</button></div>';}}
 
 function auth(setup,needsToken=false){
   const action=setup?'Create organizer password':'Sign in';
   // One brand composition (the badge and the War Desk name), then a plain, quiet form.
   $('#app').innerHTML=`<main class="login">
     <section class="login-brand">
-      <img class="login-badge" src="assets/mascot-badge.png" alt="" width="508" height="424">
-      <p class="login-wordmark">FFK War Desk</p>
-      <p class="login-tagline">Results, standings and finals for FFK Prasanth tournaments.</p>
+      <img class="login-badge" src="${WarBrand.current.loginBadge}" alt="" width="508" height="424">
+      <p class="login-wordmark">${WarBrand.current.name}</p>
+      <p class="login-tagline">${WarBrand.current.tagline}</p>
     </section>
     <section class="login-panel" aria-labelledby="login-heading">
       <h1 id="login-heading">${setup?'Set up the organizer password':'Sign in'}</h1>
@@ -200,16 +200,16 @@ function auth(setup,needsToken=false){
 // The workspace shell, rendered once in its final form: sidebar, top bar and the current page.
 const NAV=[['war','Tournament','emoji_events'],['roster','Teams','groups'],['results','Standings','leaderboard'],['wheel','Map wheel','casino']];
 const SOCIAL_ICON={instagram:'M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M17.5 6.5h.01',youtube:'M9 8l7 4-7 4zM3 5h18v14H3z'};
-const socialLinks=()=>`<div class="channel-socials">${[['instagram','https://www.instagram.com/ffk_prasanth/','Instagram'],['youtube','https://www.youtube.com/@FFK_Prasanth','YouTube']].map(([k,href,label])=>`<a href="${href}" target="_blank" rel="noopener noreferrer" aria-label="FFK Prasanth on ${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SOCIAL_ICON[k]}"/></svg></a>`).join('')}</div>`;
+const socialLinks=()=>WarBrand.current.socials.length?`<div class="channel-socials">${WarBrand.current.socials.map(([k,href,label])=>`<a href="${href}" target="_blank" rel="noopener noreferrer" aria-label="FFK Prasanth on ${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SOCIAL_ICON[k]}"/></svg></a>`).join('')}</div>`:'';
 let renderedPage=null;
 function render(){
   const title=page==='upload'?'Add results':(NAV.find(([id])=>id===page)||[0,'Workspace'])[1],signout=`<button type="button" class="signout" onclick="logout()">${uiIcon('logout',{size:'sm'})}<span>Sign out</span></button>`;
-  $('#app').innerHTML=`<div class="shell channel-shell comfort-shell" data-page="${page}"><aside class="sidebar"><div class="brand channel-brand"><img class="channel-profile" src="assets/channel-avatar.jpg" alt="" width="44" height="44"><span class="channel-wordmark">FFK<br>PRASANTH<small>WAR DESK</small></span></div>
+  $('#app').innerHTML=`<div class="shell channel-shell comfort-shell" data-page="${page}"><aside class="sidebar"><div class="brand channel-brand"><img class="channel-profile" src="${WarBrand.current.avatar}" alt="" width="44" height="44"><span class="channel-wordmark">${WarBrand.current.wordmark}<small>${WarBrand.current.sub}</small></span></div>
     <nav class="nav" aria-label="Main">${NAV.map(([id,label,icon])=>`<button type="button" class="${page===id?'active':''}" onclick="${id==='upload'?'navAddResults()':id==='results'?`selected='__overall__';go('results')`:`go('${id}')`}"${page===id?' aria-current="page"':''}><span class="nav-icon">${uiIcon(icon,{size:'md'})}</span><span class="comfort-nav-label">${label}</span></button>`).join('')}</nav>
     <p class="sidebar-group">Tools</p><button type="button" class="host-access-button" onclick="openHostAccess()">${uiIcon('manage_accounts',{size:'md'})}<span>Host desk</span></button>
     <button type="button" class="host-access-button" onclick="openBackup()">${uiIcon('download',{size:'md'})}<span>Backup</span></button>
     <div class="sidebar-footer">${socialLinks()}${signout}</div></aside>
-    <main class="main"><header class="topbar"><span class="comfort-top-title"><span>FFK WAR DESK</span><strong>${title}</strong></span><div class="topbar-right"><button type="button" class="sync-button" onclick="refreshWorkspace(true)" aria-label="Refresh saved data" title="Refresh saved data"><span id="sync-status">Up to date</span> ↻</button><details class="mobile-account"><summary aria-label="Channel and account menu">•••</summary><div class="mobile-account-panel"><button type="button" class="mobile-host-btn" onclick="this.closest('details').open=false;openHostAccess()">${uiIcon('manage_accounts',{size:'sm'})}<span>Host desk</span></button><button type="button" class="mobile-host-btn" onclick="this.closest('details').open=false;openBackup()">${uiIcon('download',{size:'sm'})}<span>Backup</span></button>${socialLinks()}${signout}</div></details></div></header>
+    <main class="main"><header class="topbar"><span class="comfort-top-title"><span>${WarBrand.current.top}</span><strong>${title}</strong></span><div class="topbar-right"><button type="button" class="sync-button" onclick="refreshWorkspace(true)" aria-label="Refresh saved data" title="Refresh saved data"><span id="sync-status">Up to date</span> ↻</button><details class="mobile-account"><summary aria-label="Channel and account menu">•••</summary><div class="mobile-account-panel"><button type="button" class="mobile-host-btn" onclick="this.closest('details').open=false;openHostAccess()">${uiIcon('manage_accounts',{size:'sm'})}<span>Host desk</span></button><button type="button" class="mobile-host-btn" onclick="this.closest('details').open=false;openBackup()">${uiIcon('download',{size:'sm'})}<span>Backup</span></button>${socialLinks()}${signout}</div></details></div></header>
     <div class="content">${backupWarning()}${page==='war'?renderWar():page==='roster'?roster():page==='upload'?(readerReady?intake():'<div class="panel empty" role="status"><p>Loading the screenshot tools…</p></div>'):page==='wheel'?wheelPage():results()}</div></main></div>`;
   if(page==='upload'&&!readerReady){loadReaderPage();return;}
   if(page==='wheel'){bindWheel();if(renderedPage!==page){window.scrollTo({top:0,behavior:'instant'});const h=document.querySelector('.content h1');if(h){h.tabIndex=-1;h.focus({preventScroll:true});}}renderedPage=page;return;}
@@ -371,7 +371,7 @@ function teamForm(id){
   const t=state.teams.find(t=>t.id===id),editing=!!t;
   const slot=i=>{const prior=t?.players[i];return `<div class="comfort-player-field" data-slot="${i}"><label for="team-p${i}">${i===4?'Substitute':'Player '+(i+1)}</label><input id="team-p${i}" name="p${i}" ${i<4?'required':''} maxlength="90" autocomplete="off" spellcheck="false" value="${esc(prior?.name||'')}" placeholder="${i===0?'For example, FFK Prasanth':i===4?'Substitute’s in-game name':'Exact in-game name'}">${prior?`<button type="button" class="replace-player" data-replace="${i}" aria-pressed="false" aria-describedby="replace-note-${i}">New person</button><small class="replace-note" id="replace-note-${i}" aria-live="polite"></small>`:''}</div>`;};
   modal(`<h2>${editing?'Edit team':'Register a team'}</h2><p class="comfort-form-intro">${editing?'Fixing a name’s spelling keeps that player’s results together. If someone else has joined, choose “New person” for that slot.':'A team name and its four players. A substitute is optional.'}</p>
-    <form id="team-form"><section class="comfort-team-identity"><label for="team-name">Team name</label><input id="team-name" name="team" required maxlength="70" autocomplete="off" spellcheck="false" value="${esc(t?.name||'')}" placeholder="For example, FFK Phoenix"></section>
+    <form id="team-form"><section class="comfort-team-identity"><label for="team-name">Team name</label><input id="team-name" name="team" required maxlength="70" autocomplete="off" spellcheck="false" value="${esc(t?.name||'')}" placeholder="${WarBrand.current.teamExample}"></section>
     <section class="comfort-team-players"><h3>Starting four</h3><p class="comfort-help">Use each player’s exact in-game name, symbols included, so screenshots match.</p><div class="comfort-player-fields">${[0,1,2,3].map(slot).join('')}</div>
     <details class="comfort-substitute" ${t?.players[4]?'open':''}><summary>${t?.players[4]?'Substitute · '+esc(t.players[4].name):'Add a substitute'}</summary><p>Optional. Four active players are still required for each match.</p>${slot(4)}</details></section>
     <p id="form-error" class="error" role="alert" tabindex="-1"></p>

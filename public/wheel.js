@@ -143,7 +143,7 @@
   }
   let failures=0;
   async function poll(){
-    try{handle(await call('GET','wheel'));failures=0;$('#gate').hidden=true;}
+    try{const d=await call('GET','wheel');WarBrand.apply(d.brand);handle(d);failures=0;$('#gate').hidden=true;}
     catch(e){failures++;if(e.status===401){$('#gate').hidden=false;$('#gate').innerHTML=screen?'This broadcast link is no longer valid. Ask the organizer for a new host link.':embed?'Your sign-in has ended. Sign in again on the desk.':'Sign in on the <a href="/">desk</a> first, then open the map wheel again.';}}
     finally{setTimeout(poll,failures>3?4000:POLL_MS);}
   }
@@ -160,7 +160,7 @@
       else if(m.type==='wheel-sound'){soundOn=!!m.on;ac();}
       else if(m.type==='wheel-spun'&&m.data){ac();handle(m.data);}
     });
-    return call('GET','wheel').then(d=>{maps=d.maps||maps;}).catch(()=>{});
+    return call('GET','wheel').then(d=>{WarBrand.apply(d.brand);maps=d.maps||maps;}).catch(()=>{});
   }
 
   // ---------- Start. Opened on its own (not the broadcast screen), the wheel lives on the desk's Map wheel page.
