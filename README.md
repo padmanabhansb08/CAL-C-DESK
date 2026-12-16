@@ -20,7 +20,7 @@ Manual start: `pip install -r requirements-docker.txt && python server.py`. With
 
 **Docker.** `docker compose up -d` builds the same image used for hosting and keeps data in a named volume. `/health` is the health check.
 
-**Public hosting.** Render (`render.yaml`, needs a paid instance for the persistent disk) and Fly.io (`fly.toml`) configs are included. Both run the SQLite server with a persistent disk. There is no setup token: whoever opens a brand-new deployment first creates the organizer password. Open the URL and set the password yourself straight after the deploy, before you share the link with anyone. `vercel.json` plus `api/index.py` is the PostgreSQL (Neon) alternative; it has the same login and request-size protections but no server-side screenshot reader, so the browser reader is used there.
+**Public hosting.** Render (`render.yaml`, needs a paid instance for the persistent disk) and Fly.io (`fly.toml`) configs are included. Both run the SQLite server with a persistent disk. Set a `SETUP_TOKEN` environment variable on public hosts: first-run setup then asks for it, so a stranger who finds the URL first cannot claim the desk. Without it, whoever opens a brand-new deployment first creates the organizer password, so open the URL and set the password yourself straight after the deploy. The token is needed only once; later sign-ins use the password alone. `vercel.json` plus `api/index.py` is the PostgreSQL (Neon) alternative; it has the same login and request-size protections but no server-side screenshot reader, so the browser reader is used there.
 
 Results, roster, and password hash are stored in `war.sqlite3` (or the `DB_PATH` you set). Back this file up while the server is stopped. Screenshot files are never stored on the server.
 

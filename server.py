@@ -270,7 +270,7 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path == '/api/session':
             setup = get('password') is None
             signed_in = self.authorized()
-            return self.reply(200, {'setup': setup, 'authenticated': signed_in, 'setupRequiresToken': False,
+            return self.reply(200, {'setup': setup, 'authenticated': signed_in, 'setupRequiresToken': setup and bool(os.environ.get('SETUP_TOKEN')),
                                     **({'persistentStorage': storage_persistent(), 'databaseId': database_id()} if signed_in else {})})
         if self.path == '/api/backup':
             # The whole tournament as one file the organizer keeps: survives a lost or wiped server.
@@ -366,6 +366,11 @@ class Handler(SimpleHTTPRequestHandler):
             if not isinstance(password, str):
                 return self.reply(400, {'error': 'Invalid request'})
             stored = get('password')
+            # Optional: with SETUP_TOKEN set on the host, only someone who knows it can create the first password.
+            token = os.environ.get('SETUP_TOKEN', '')
+            sent = data.get('setupToken', '')
+            if not stored and token and not (isinstance(sent, str) and hmac.compare_digest(sent.encode(), token.encode())):
+                return self.reply(403, {'error': 'Enter the setup token from your hosting settings.'})
             if not stored:
                 if len(password) < 10: return self.reply(400, {'error': 'Use at least 10 characters.'})
                 # Two first visits at once: only one password can be created; the other request loses.

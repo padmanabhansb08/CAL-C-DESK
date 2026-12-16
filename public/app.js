@@ -136,9 +136,9 @@ async function go(next){if(busy){toast('Wait for screenshot reading to finish.',
 
 window.addEventListener('beforeunload',e=>{if(busy||(draft&&(!window.isMatchDraftSaved||!window.isMatchDraftSaved()))){e.preventDefault();e.returnValue='';}});
 
-async function init(){try{const session=await api('session');if(!session.authenticated)return auth(session.setup);storageTemporary=session.persistentStorage===false;databaseId=session.databaseId||null;state=await api('state');render();offerLocalCopy();}catch(e){$('#app').innerHTML='<div class="auth"><h1>Unable to connect</h1><p>'+esc(e.message)+'</p><button onclick="location.reload()">Retry</button></div>';}}
+async function init(){try{const session=await api('session');if(!session.authenticated)return auth(session.setup,session.setupRequiresToken);storageTemporary=session.persistentStorage===false;databaseId=session.databaseId||null;state=await api('state');render();offerLocalCopy();}catch(e){$('#app').innerHTML='<div class="auth"><h1>Unable to connect</h1><p>'+esc(e.message)+'</p><button onclick="location.reload()">Retry</button></div>';}}
 
-function auth(setup){
+function auth(setup,needsToken=false){
   const action=setup?'Create organizer password':'Sign in';
   // One brand composition (the badge and the War Desk name), then a plain, quiet form.
   $('#app').innerHTML=`<main class="login">
@@ -161,6 +161,7 @@ function auth(setup){
           </button>
         </div>
         
+        ${setup&&needsToken?'<label for="setup-token" class="field-label">Setup token</label><input id="setup-token" type="password" autocomplete="off" required>':''}
         <p id="login-error" class="login-error" role="alert" aria-live="polite"></p>
         <button class="primary login-submit" type="submit"><span class="submit-text">${action}</span><span class="submit-spinner" aria-hidden="true"></span></button>
       </form>
@@ -185,7 +186,7 @@ function auth(setup){
     submit.disabled=true;
     submit.setAttribute('aria-busy','true');
     try{
-      await api('login',{password:field.value});
+      await api('login',{password:field.value,...(setup&&needsToken?{setupToken:$('#setup-token').value}:{})});
       await init();
     }catch(err){
       error.textContent=err.message||'Incorrect password';
