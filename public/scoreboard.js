@@ -12,7 +12,7 @@
   async function render(canvas,rows,options={}){
     if(document.fonts)await document.fonts.ready;
     const brand=root.WarBrand?.current,ffk=brand?.key==='ffk',accent=ffk?'#e50909':'#2f6bff',accentDark=ffk?'#a50000':'#1c47b8';
-    let art=null;if(ffk){art=new Image();art.src='assets/scoreboard-reference.png';await art.decode();}
+    let art=null;if(ffk){art=new Image();art.src='assets/scoreboard-reference.webp';await art.decode();}
     canvas.width=ffk?2364:1512;canvas.height=1194;const ctx=canvas.getContext('2d');ctx.scale(2,2);
     if(art)ctx.drawImage(art,0,0,1182,597);else{ctx.fillStyle='#0b0d12';ctx.fillRect(0,0,756,597);ctx.fillStyle='#2f6bff';ctx.fillRect(55,38,8,56);text(ctx,'STANDINGS',78,66,400,'800 46px "Barlow Condensed", sans-serif','#fff','left');}
     // Cover every reference result/date before drawing the current match.

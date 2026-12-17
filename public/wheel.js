@@ -2,7 +2,7 @@
    same spin, landing on the same segment (the landing offset comes from the spin id). The desk's Map wheel
    page embeds this page (#embed=1) and holds the controls; the broadcast screen (#screen=1&key=…, for OBS) only watches. */
 (function(){
-  const ART={Bermuda:'bermuda-map.jpeg',Purgatory:'purgatory-map.jpg',Kalahari:'kalahari-map.jpg',NexTerra:'nexterra-map.png',Solara:'solara-map.jpg',Alpine:'alpine-map.jpg'};
+  const ART={Bermuda:'maps/bermuda-wheel.jpg',Purgatory:'maps/purgatory-wheel.jpg',Kalahari:'maps/kalahari-wheel.jpg',NexTerra:'maps/nexterra-wheel.jpg',Solara:'maps/solara-wheel.jpg',Alpine:'maps/alpine-wheel.jpg'};
   const SPIN_MS=7600,TURNS=7,POLL_MS=1200;
   const params=new URLSearchParams(location.hash.slice(1)),key=params.get('key')||'',screen=params.get('screen')==='1',embed=params.get('embed')==='1'&&window.parent!==window;
   // Embedded in the desk's Map wheel page: the desk holds the controls and talks to this page by messages.
@@ -48,7 +48,7 @@
   }
 
   // ---------- Rim with chase lights (fixed; redrawn as the lights move).
-  const BULBS=36;let chase=0,flash=0;
+  const BULBS=36;let chase=0,flash=0,lastRim='';
   function drawRim(){
     const ctx=rim.getContext('2d');ctx.clearRect(0,0,1000,1000);
     const ring=ctx.createLinearGradient(0,0,1000,1000);ring.addColorStop(0,'#e10600');ring.addColorStop(.5,'#2a0000');ring.addColorStop(1,'#e10600');
@@ -111,7 +111,9 @@
     }else if(!won){angle+=dt*.006;chase+=dt*.004;}
     else chase+=dt*.003;
     if(flash>0)flash--;
-    wheel.style.transform=`rotate(${angle}deg)`;drawRim();
+    wheel.style.transform=`rotate(${angle}deg)`;
+    // The rim only looks different when its lit bulbs change (every third step), so it is redrawn then, not every frame.
+    const rimKey=flash>0?'f'+(Math.floor(flash/4)%2):'c'+(Math.floor(chase)%3)+(won?'w':'');if(rimKey!==lastRim){lastRim=rimKey;drawRim();}
     // Confetti falls.
     if(pieces.length){conf.clearRect(0,0,1920,1080);pieces.forEach(p=>{p.vy+=.35;p.vx*=.99;p.x+=p.vx;p.y+=p.vy;p.r+=p.vr;p.life-=.004;conf.save();conf.translate(p.x,p.y);conf.rotate(p.r);conf.globalAlpha=Math.max(0,p.life);conf.fillStyle=p.c;conf.fillRect(-p.w/2,-p.h/2,p.w,p.h);conf.restore();});pieces=pieces.filter(p=>p.y<1150&&p.life>0);if(!pieces.length)conf.clearRect(0,0,1920,1080);}
     requestAnimationFrame(frame);

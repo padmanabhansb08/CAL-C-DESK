@@ -7,6 +7,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="War Desk — Free Fire tournament management: teams, match intake, OCR review, standings and export.">
 <title>War Desk</title>
+<style>
+/* Shown at once while the scripts load (a weak phone can take seconds); the app replaces it when it draws. */
+html{background:#0b0d12}body{margin:0;background:#0b0d12}
+.boot{min-height:100vh;display:grid;place-content:center;justify-items:center;gap:16px;color:#c9ccd6;font:500 15px/1.4 system-ui,sans-serif}
+.boot i{width:34px;height:34px;border-radius:50%;border:3px solid #272b38;border-top-color:#4d83ff;animation:boot-spin .8s linear infinite}
+@keyframes boot-spin{to{transform:rotate(360deg)}}
+</style>
+<script>
+/* Ask the server who is signed in, and for the workspace, right now, while the scripts are still downloading. */
+window.earlyApi={session:fetch('/api/session').then(function(r){return r.json()}).catch(function(){return null}),state:fetch('/api/state').then(function(r){return r.ok?r.json():null}).catch(function(){return null})};
+</script>
 <link rel="stylesheet" href="fonts.css?v=1">
 <link rel="stylesheet" href="app.css?v=11">
 <link rel="stylesheet" href="desk.css?v=3">
@@ -26,7 +37,7 @@
 <script src="boot.js?v=1" defer></script>
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><div class="boot" role="status"><i aria-hidden="true"></i>Loading…</div></div>
 <div id="toast" role="status"></div>
 <dialog id="modal"></dialog>
 </body></html>

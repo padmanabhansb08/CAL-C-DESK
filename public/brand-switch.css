@@ -15,3 +15,9 @@ html:not([data-brand="ffk"]) :is(.ffk-smoke, #bolts, #embers, #bc-bolts, #bc-emb
 .general-brand img { width: 96px; height: 96px; }
 .general-brand small { display: block; margin-top: 8px; font-size: 20px; letter-spacing: .24em; color: var(--ffk-red-hot, #6d9bff); }
 @media (max-width: 540px) { html:not([data-brand="ffk"]) .comfort-top-title:before { content: "WAR DESK"; } }
+
+/* Lighter page for weak devices (html.lite, set by brand.js): solid bars instead of background blur, no looping decoration. */
+html.lite dialog::backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgb(4 4 6 / 0.88); }
+html.lite .save-bar, html.lite .desk-bar, html.lite .channel-shell .sidebar { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background-color: #101015 !important; }
+html.lite .ffk-ring, html.lite .ffk-ring img { animation: none !important; }
+html.lite .ffk-smoke, html.lite .bc-smoke { display: none !important; }

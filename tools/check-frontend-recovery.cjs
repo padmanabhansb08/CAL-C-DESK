@@ -18,9 +18,9 @@ const server=http.createServer(async(req,res)=>{
  try{
   browser=await chromium.launch(launchOptions());const context=await browser.newContext({viewport:{width:390,height:844}});
   await context.route('https://fonts.googleapis.com/**',r=>r.fulfill({contentType:'text/css',body:''}));
-  const page=await context.newPage(),errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>requests.push(new URL(r.url()).pathname));
+  const page=await context.newPage(),errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.resourceType()==='script')requests.push(new URL(r.url()).pathname);});
   const origin='http://127.0.0.1:'+server.address().port;
-  let failBatch=true;await page.route('**/ocr-batch.js*',r=>{if(failBatch){failBatch=false;return r.abort();}return r.continue();});
+  let failBatch=true;await page.route('**/ocr-batch.js*',r=>{if(failBatch&&r.request().resourceType()==='script'){failBatch=false;return r.abort();}return r.continue();});
   await page.goto(origin);await page.waitForSelector('.shell');await page.evaluate(()=>go('upload'));
   await page.getByRole('button',{name:'Retry screenshot tools'}).waitFor({state:'visible'});
   assert.equal(await page.evaluate(()=>!!window.WarOCR),true,'an early reader module loaded before the failure');
@@ -49,7 +49,7 @@ const server=http.createServer(async(req,res)=>{
   await page.locator('#saved-match-search').fill('');assert.equal(await page.locator('#saved-match-list .saved-match-row').count(),2,'clearing search restores all matches');
 
   // Navigating away after a later-module failure must also retry, without relying on WarOCR alone.
-  const next=await context.newPage();let failPanels=true;await next.route('**/panel-editor.js*',r=>{if(failPanels){failPanels=false;return r.abort();}return r.continue();});
+  const next=await context.newPage();let failPanels=true;await next.route('**/panel-editor.js*',r=>{if(failPanels&&r.request().resourceType()==='script'){failPanels=false;return r.abort();}return r.continue();});
   await next.goto(origin);await next.waitForSelector('.shell');await next.evaluate(()=>go('upload'));await next.locator('#reader-retry').waitFor({state:'visible'});
   await next.evaluate(()=>go('roster'));await next.evaluate(()=>go('upload'));await next.waitForSelector('#manual');assert.equal(await next.evaluate(()=>typeof editPanels),'function');
   await next.setViewportSize({width:1440,height:1000});await next.evaluate(()=>{document.querySelector('#match-map').value='Bermuda';});await next.locator('#manual').click();

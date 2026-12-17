@@ -3,6 +3,9 @@
    - fire(canvas): a few drifting fire embers rising from the bottom corners. */
 (function(root){
   const still=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Weak devices (marked html.lite by brand.js) and the desk's small
+  // embedded preview skip these full-screen effects: they are decoration, and they cost more than anything else on the page.
+  const lite=()=>document.documentElement.classList.contains('lite')||(window.parent!==window&&location.hash.includes('embed=1'));
 
   // A jagged bolt from (x0,y0) toward (x1,y1), with side branches.
   function bolt(x0,y0,x1,y1,spread,depth=0){
@@ -25,6 +28,7 @@
     const x=Math.random()<.5?w*(.02+Math.random()*.2):w*(.78+Math.random()*.2);return bolt(x,-10,x+(Math.random()-.5)*w*.12,h*(.18+Math.random()*.2),80);
   }
   function lightning(canvas,{every=[1600,4200]}={}){
+    if(lite())return;
     const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;let bolts=[],next=performance.now()+600;
     if(still()){stroke(ctx,strike(w,h),.5);return;}
     (function tick(now){
@@ -45,6 +49,7 @@
   //    cooling to deep red before a last flare and winking out;
   //  - time-based, so the speed is the same on 60 Hz and 144 Hz screens.
   function fire(canvas,{reach=.38,rate=.035}={}){
+    if(lite())return;
     const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
     const sprite=(stops)=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),gr=x.createRadialGradient(32,32,0,32,32,32);
       stops.forEach(([o,col])=>gr.addColorStop(o,col));x.fillStyle=gr;x.fillRect(0,0,64,64);return c;};

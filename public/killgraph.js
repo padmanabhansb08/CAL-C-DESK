@@ -5,7 +5,7 @@
   const W=1920,H=1080;
   const NEON=['#2ea8ff','#ff3b3b','#b44dff','#2bea6a','#ff8a1a','#ff4fc3','#4f7bff','#e15cff','#19d9c8','#e8e8e8','#ffb21a','#8cff3a','#ff6b6b','#4dd2ff','#c77dff','#ffd84d'];
   const GOLD='#ffc21a';
-  const MAP_ART={bermuda:'bermuda-map.jpeg',purgatory:'purgatory-map.jpg',kalahari:'kalahari-map.jpg',solara:'solara-map.jpg',nexterra:'nexterra-map.png',alpine:'alpine-map.jpg'};
+  const MAP_ART={bermuda:'maps/bermuda.jpg',purgatory:'maps/purgatory.jpg',kalahari:'maps/kalahari.jpg',solara:'maps/solara.jpg',nexterra:'maps/nexterra.jpg',alpine:'maps/alpine.jpg'};
   const cache={};
   function image(src){return cache[src]||=new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>{delete cache[src];no(Error('Could not load '+src));};im.src=src;});}
   const display=(size,weight=800)=>`${weight} ${size}px "Barlow Condensed", "DM Sans", sans-serif`;
@@ -70,7 +70,7 @@
     canvas.width=W;canvas.height=H;const ctx=canvas.getContext('2d'),rand=rng(list.reduce((n,r)=>n*31+r.kills+String(r.name).length,7)||7);
     const mapKey=String(options.map||'').toLowerCase().replace(/[^a-z]/g,'');
     const line=ffk?'#ff2a2a':'#4a7fff';
-    const [art,mascot]=await Promise.all([MAP_ART[mapKey]?image('assets/'+MAP_ART[mapKey]).catch(()=>null):null,ffk?image('assets/mascot-badge.png').catch(()=>null):null]);
+    const [art,mascot]=await Promise.all([MAP_ART[mapKey]?image('assets/'+MAP_ART[mapKey]).catch(()=>null):null,ffk?image('assets/mascot-badge.webp').catch(()=>null):null]);
 
     // ---- Background: deep red, the map toned red on the right, a few bolts at the edges only.
     const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,ffk?'#3d0406':'#0b1a40');bg.addColorStop(.5,ffk?'#1c0203':'#081026');bg.addColorStop(1,ffk?'#0a0101':'#04060c');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);

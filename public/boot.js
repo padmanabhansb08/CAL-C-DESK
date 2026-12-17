@@ -1,2 +1,2 @@
 /* Boot: every page renderer above is registered; start the desk. */
-init();
+init().then(()=>{if(document.querySelector('.shell'))warmModules();});

@@ -25,7 +25,23 @@ const MODULES={reader:['digit-templates.js?v=2','layout.js?v=1','ocr.js?v=16','o
 const loadedModules={},loadedScripts=new Set();
 // A failed group can be retried: scripts that already ran are skipped, so only the missing ones are requested again.
 function loadModules(name){
-  return loadedModules[name]||=MODULES[name].reduce((ready,src)=>ready.then(()=>loadedScripts.has(src)?undefined:new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=src;script.onload=()=>{loadedScripts.add(src);resolve();};script.onerror=()=>{script.remove();delete loadedModules[name];reject(Error('Could not load '+src.split('?')[0]+'. Check the connection and try again.'));};document.head.append(script);})),Promise.resolve()).then(()=>{if(name==='reader')readerReady=true;});
+  // All scripts of a group download at the same time (a slow phone connection pays its delay once, not once per
+  // file) and still run in the listed order, because they are inserted with async=false.
+  return loadedModules[name]||=new Promise((resolve,reject)=>{
+    const pending=MODULES[name].filter(src=>!loadedScripts.has(src));let left=pending.length,broken=false;
+    if(!left)return resolve();
+    pending.forEach(src=>{const script=document.createElement('script');script.src=src;script.async=false;
+      script.onload=()=>{if(!broken)loadedScripts.add(src);if(!--left&&!broken)resolve();};
+      script.onerror=()=>{script.remove();if(broken)return;broken=true;delete loadedModules[name];reject(Error('Could not load '+src.split('?')[0]+'. Check the connection and try again.'));};
+      document.head.append(script);});
+  }).then(()=>{if(name==='reader')readerReady=true;});
+}
+// Once the desk is showing and the browser is idle, fetch the heavy groups quietly so the upload page and the
+// export window open at once. Skipped when the person has asked their device to save data.
+function warmModules(){
+  if(navigator.connection?.saveData)return;
+  const go=()=>['reader','export'].forEach(group=>MODULES[group].forEach(src=>{const link=document.createElement('link');link.rel='prefetch';link.as='script';link.href=src;document.head.append(link);}));
+  (window.requestIdleCallback||setTimeout)(go,{timeout:6000});
 }
 let readerReady=false;
 // The upload page waits for every reader script. If one fails, say which and offer a retry that reloads only that script.
@@ -136,7 +152,7 @@ async function go(next){if(busy){toast('Wait for screenshot reading to finish.',
 
 window.addEventListener('beforeunload',e=>{if(busy||(draft&&(!window.isMatchDraftSaved||!window.isMatchDraftSaved()))){e.preventDefault();e.returnValue='';}});
 
-async function init(){try{const session=await api('session');window.accountMode=!!session.accounts;WarBrand.apply(session.brand);if(!session.authenticated)return session.accounts?accountAuth(session):auth(session.setup,session.setupRequiresToken);if(session.accounts){claimBrowser(session.accountId);window.accountEmail=session.email;}storageTemporary=session.persistentStorage===false;databaseId=session.databaseId||null;state=await api('state');render();offerLocalCopy();}catch(e){$('#app').innerHTML='<div class="auth"><h1>Unable to connect</h1><p>'+esc(e.message)+'</p><button onclick="location.reload()">Retry</button></div>';}}
+async function init(){try{const early=window.earlyApi;window.earlyApi=null;const session=(early&&await early.session)||await api('session');window.accountMode=!!session.accounts;WarBrand.apply(session.brand);if(!session.authenticated)return session.accounts?accountAuth(session):auth(session.setup,session.setupRequiresToken);if(session.accounts){claimBrowser(session.accountId);window.accountEmail=session.email;}storageTemporary=session.persistentStorage===false;databaseId=session.databaseId||null;state=(early&&await early.state)||await api('state');render();offerLocalCopy();}catch(e){$('#app').innerHTML='<div class="auth"><h1>Unable to connect</h1><p>'+esc(e.message)+'</p><button onclick="location.reload()">Retry</button></div>';}}
 
 function auth(setup,needsToken=false){
   const action=setup?'Create organizer password':'Sign in';
@@ -228,7 +244,7 @@ function navAddResults(){
 // Map wheel page. The wheel itself is wheel.html in embed mode (the same stage the OBS broadcast shows); the desk
 // holds the controls. A spin is drawn by the server, so this page, the broadcast screen and any other open
 // wheel all play the same spin.
-const WHEEL_ART={Bermuda:'bermuda-map.jpeg',Purgatory:'purgatory-map.jpg',Kalahari:'kalahari-map.jpg',NexTerra:'nexterra-map.png',Solara:'solara-map.jpg',Alpine:'alpine-map.jpg'},WHEEL_MAPS=Object.keys(WHEEL_ART);
+const WHEEL_ART={Bermuda:'maps/bermuda-wheel.jpg',Purgatory:'maps/purgatory-wheel.jpg',Kalahari:'maps/kalahari-wheel.jpg',NexTerra:'maps/nexterra-wheel.jpg',Solara:'maps/solara-wheel.jpg',Alpine:'maps/alpine-wheel.jpg'},WHEEL_MAPS=Object.keys(WHEEL_ART);
 let wheelBroadcastURL=null,wheelSpinning=false;
 function wheelSaved(){try{const s=JSON.parse(localStorage.getItem('ffk-wheel-maps')||'null');return Array.isArray(s)?s:null;}catch{return null;}}
 function wheelSoundOn(){try{return localStorage.getItem('ffk-wheel-sound')!=='0';}catch{return true;}}

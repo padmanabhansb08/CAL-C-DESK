@@ -2,7 +2,7 @@
    host.js fetches the results and calls BroadcastScreen.render(); this file only draws. Standings use the same
    aggregate as the desk, so the numbers on stream always match the organizer's. */
 (function(){
-  const ART={bermuda:'bermuda-map.jpeg',purgatory:'purgatory-map.jpg',kalahari:'kalahari-map.jpg',nexterra:'nexterra-map.png',solara:'solara-map.jpg',alpine:'alpine-map.jpg'};
+  const ART={bermuda:'maps/bermuda-wheel.jpg',purgatory:'maps/purgatory-wheel.jpg',kalahari:'maps/kalahari-wheel.jpg',nexterra:'maps/nexterra-wheel.jpg',solara:'maps/solara-wheel.jpg',alpine:'maps/alpine-wheel.jpg'};
   const PAGE=12,PAGE_MS=12000;
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const art=map=>ART[String(map||'').toLowerCase().replace(/[^a-z]/g,'')];
@@ -11,11 +11,11 @@
   // ---------- Stage (built once) ----------
   const CROWN=`<svg viewBox="0 0 64 40" aria-hidden="true"><path d="M6 36 L2 8 L18 20 L32 2 L46 20 L62 8 L58 36 Z" fill="none" stroke="#f5f5f5" stroke-width="4" stroke-linejoin="round"/><circle cx="2" cy="8" r="3" fill="#f5f5f5"/><circle cx="32" cy="2" r="3" fill="#f5f5f5"/><circle cx="62" cy="8" r="3" fill="#f5f5f5"/><path d="M14 30 H50" stroke="#ff2a1a" stroke-width="4"/></svg>`;
   // Brand lockup: the channel avatar in a glowing red ring, a white crown, and the FFK PRASANTH wordmark.
-  const BRAND=(tag)=>WarBrand.current.key!=='ffk'?`<div class="general-brand"><img src="assets/desk-logo.svg" alt=""><div>WAR DESK<small>${tag}</small></div></div>`:`<div class="ffk-brand"><span class="ffk-ring"><img src="assets/ffk-avatar.jpg" alt=""></span><div class="ffk-word"><i class="ffk-crown">${CROWN}</i><b>FFK</b><strong>PRASANTH</strong><span class="ffk-tag">${tag}</span></div></div>`;
+  const BRAND=(tag)=>WarBrand.current.key!=='ffk'?`<div class="general-brand"><img src="assets/desk-logo.svg" alt=""><div>WAR DESK<small>${tag}</small></div></div>`:`<div class="ffk-brand"><span class="ffk-ring"><img src="assets/ffk-avatar.jpg" alt="" loading="lazy" decoding="async"></span><div class="ffk-word"><i class="ffk-crown">${CROWN}</i><b>FFK</b><strong>PRASANTH</strong><span class="ffk-tag">${tag}</span></div></div>`;
   function build(){
     document.body.classList.add('bc-on');
     const vp=document.createElement('div');vp.id='bc-viewport';
-    vp.innerHTML=`<div id="bc-stage" aria-live="polite"><div class="ffk-smoke" aria-hidden="true"></div><img class="bc-mascot" data-ffk src="assets/ffk-mascot.webp" alt="" aria-hidden="true"><i class="ffk-slash tl" aria-hidden="true"></i><i class="ffk-slash br" aria-hidden="true"></i>
+    vp.innerHTML=`<div id="bc-stage" aria-live="polite"><div class="ffk-smoke" aria-hidden="true"></div><img class="bc-mascot" data-ffk src="assets/ffk-mascot.webp" alt="" aria-hidden="true" loading="lazy" decoding="async"><i class="ffk-slash tl" aria-hidden="true"></i><i class="ffk-slash br" aria-hidden="true"></i>
       <canvas id="bc-bolts" width="1920" height="1080" aria-hidden="true"></canvas><canvas id="bc-embers" width="1920" height="1080" aria-hidden="true"></canvas>
       <section class="bc-left"><div class="bc-title"><span class="bc-chip" id="bc-chip"></span><h1 id="bc-h1"></h1><p class="bc-context" id="bc-context"></p></div><div id="bc-body"></div></section>
       <aside class="bc-right"><header class="bc-brand">${BRAND('LIVE STANDINGS')}</header><div id="bc-cards"></div></aside>
