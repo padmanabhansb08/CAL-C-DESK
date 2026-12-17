@@ -5,7 +5,7 @@ const {chromium}=dep('playwright');
 const root=path.resolve(__dirname,'../public');
 const PLANS=[
   {id:'free',name:'Free',tagline:'Run your first tournaments',price:{'15d':0,'30d':0,year:0},limits:{matchesPerMonth:12,templates:1},features:['12 matches a month']},
-  {id:'pro',name:'Pro',tagline:'Every week',highlight:true,price:{'15d':500,'30d':700,year:4000},limits:{matchesPerMonth:null,templates:null},features:['Unlimited matches']}];
+  {id:'pro',name:'Pro',tagline:'Every week',highlight:true,price:{'15d':500,'30d':700,year:4745},limits:{matchesPerMonth:null,templates:null},features:['Unlimited matches']}];
 let info,calls;
 const fresh=()=>{info={email:'asha@example.com',name:'',subscription:{plan:'free',status:'early_access',interval:null,currentPeriodEnd:null,cancelAtPeriodEnd:false},plans:PLANS,currency:'INR',usage:{matchesThisMonth:10,matchesTotal:14,teams:24,month:'2026-12',enforced:false},billingReady:false,interest:null};calls=[];};
 const server=http.createServer((req,res)=>{
@@ -52,7 +52,7 @@ const server=http.createServer((req,res)=>{
     assert.match(await page.locator('.status-pill').textContent(),/Early access/);
     assert.match(await page.locator('.plan-card.is-featured .plan-price').textContent(),/700\s*\/30 days/,'30 days is the default view');
     await page.getByRole('button',{name:/^1 year/}).click();
-    assert.match(await page.locator('.plan-card.is-featured .plan-price').textContent(),/4,000\s*\/year/);
+    assert.match(await page.locator('.plan-card.is-featured .plan-price').textContent(),/4,745\s*\/year/);
     await page.getByRole('button',{name:/^15 days/}).click();
     assert.match(await page.locator('.plan-card.is-featured .plan-price').textContent(),/500\s*\/15 days/);
     assert.equal(await page.getByRole('button',{name:'Manage billing'}).isDisabled(),true,'No billing portal before payments exist');

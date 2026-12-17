@@ -23,7 +23,7 @@ PLANS = [
          '1 saved scoreboard template',
      ]},
     {'id': 'pro', 'name': 'Pro', 'tagline': 'For organizers who run every week', 'highlight': True,
-     'price': {'15d': 500, '30d': 700, 'year': 4000},
+     'price': {'15d': 500, '30d': 700, 'year': 4745},
      'limits': {'matchesPerMonth': None, 'templates': None},
      'features': [
          'Everything in Free',
