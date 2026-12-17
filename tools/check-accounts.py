@@ -164,7 +164,7 @@ def run(database_url):
                 assert Client(port).call(path, body)[0] == 401, path
             status, info = ben.call('/api/account')
             assert status == 200 and info['email'] == BEN and info['subscription'] == {'plan': 'free', 'status': 'early_access', 'interval': None, 'currentPeriodEnd': None, 'cancelAtPeriodEnd': False}, info
-            assert [p['id'] for p in info['plans']] == ['free', 'pro', 'studio'] and info['billingReady'] is False and info['interest'] is None
+            assert [p['id'] for p in info['plans']] == ['free', 'pro'] and info['plans'][1]['price'] == {'15d': 500, '30d': 700, 'year': 4000} and info['billingReady'] is False and info['interest'] is None
             assert info['usage']['matchesThisMonth'] == 0 and info['usage']['enforced'] is False
             assert asha.call('/api/account')[1]['subscription']['status'] == 'complimentary', 'the owner account is not billed'
             assert ben.call('/api/account/profile', {'name': '  Ben\x00  Cole\n'})[1]['name'] == 'Ben Cole', 'one clean line'
@@ -172,7 +172,8 @@ def run(database_url):
             assert ben.call('/api/account')[1]['name'] == 'Ben Cole' and asha.call('/api/account')[1]['name'] == '', 'names are per account'
             assert ben.call('/api/account/subscribe', {'plan': 'free', 'interval': 'month'})[0] == 400
             assert ben.call('/api/account/subscribe', {'plan': 'gold', 'interval': 'month'})[0] == 400
-            assert ben.call('/api/account/subscribe', {'plan': 'pro', 'interval': 'week'})[0] == 400
+            assert ben.call('/api/account/subscribe', {'plan': 'pro', 'interval': 'month'})[0] == 400, 'only 15 days, 30 days or a year'
+            assert ben.call('/api/account/subscribe', {'plan': 'pro', 'interval': '15d'})[0] == 200
             status, asked = ben.call('/api/account/subscribe', {'plan': 'pro', 'interval': 'year'})
             assert status == 200 and asked['interest'] is True and 'url' not in asked, asked
             after = ben.call('/api/account')[1]

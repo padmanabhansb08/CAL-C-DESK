@@ -6,13 +6,13 @@ No money moves yet: payments are added last (see billing.py). Until then every a
 """
 import time
 
-# Prices are placeholders until the real ones are decided. Amounts are in rupees, per month, and per year paid at once.
+# Amounts are in rupees for one period: 15 days, 30 days or a year.
 CURRENCY = 'INR'
 ENFORCE_LIMITS = False
 
 PLANS = [
     {'id': 'free', 'name': 'Free', 'tagline': 'Run your first tournaments',
-     'price': {'month': 0, 'year': 0},
+     'price': {'15d': 0, '30d': 0, 'year': 0},
      'limits': {'matchesPerMonth': 12, 'templates': 1},
      'features': [
          'Read screenshots and zip files',
@@ -23,7 +23,7 @@ PLANS = [
          '1 saved scoreboard template',
      ]},
     {'id': 'pro', 'name': 'Pro', 'tagline': 'For organizers who run every week', 'highlight': True,
-     'price': {'month': 299, 'year': 2999},
+     'price': {'15d': 500, '30d': 700, 'year': 4000},
      'limits': {'matchesPerMonth': None, 'templates': None},
      'features': [
          'Everything in Free',
@@ -32,18 +32,11 @@ PLANS = [
          'Host and broadcast links for your stream',
          'Email support',
      ]},
-    {'id': 'studio', 'name': 'Studio', 'tagline': 'For teams and tournament brands',
-     'price': {'month': 799, 'year': 7999},
-     'limits': {'matchesPerMonth': None, 'templates': None},
-     'features': [
-         'Everything in Pro',
-         'Your own logo and colours on every picture',
-         'Several organizers on one account (coming soon)',
-         'Priority support',
-     ]},
 ]
 BY_ID = {plan['id']: plan for plan in PLANS}
-INTERVALS = ('month', 'year')
+# How long one payment lasts: 15 days, 30 days or a year.
+INTERVALS = ('15d', '30d', 'year')
+INTERVAL_DAYS = {'15d': 15, '30d': 30, 'year': 365}
 STATUSES = ('early_access', 'complimentary', 'trialing', 'active', 'past_due', 'canceled')
 
 
@@ -55,7 +48,7 @@ def subscription(saved, complimentary=False):
     """The account's plan as the page shows it. `saved` is whatever billing stored for it (nothing yet)."""
     saved = saved if isinstance(saved, dict) else {}
     if complimentary:  # the owner's own account is not billed
-        return {'plan': 'studio', 'status': 'complimentary', 'interval': None, 'currentPeriodEnd': None, 'cancelAtPeriodEnd': False}
+        return {'plan': 'pro', 'status': 'complimentary', 'interval': None, 'currentPeriodEnd': None, 'cancelAtPeriodEnd': False}
     plan = saved.get('plan') if saved.get('plan') in BY_ID else 'free'
     status = saved.get('status') if saved.get('status') in STATUSES else 'early_access'
     interval = saved.get('interval') if saved.get('interval') in INTERVALS else None

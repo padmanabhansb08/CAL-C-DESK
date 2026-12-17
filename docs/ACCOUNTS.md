@@ -54,7 +54,7 @@ Everyone sees the general War Desk design. The FFK Prasanth design (artwork, col
 
 The Account page (sidebar chip, or "Account" in the phone menu) has Profile, Plan & billing, Usage, Security and Data & privacy.
 
-- Plans, prices and limits are edited in one place: `ffk_core/plans.py`. The prices there are placeholders.
+- Plans, prices and limits are edited in one place: `ffk_core/plans.py`. Pro costs ₹500 for 15 days, ₹700 for 30 days or ₹4,000 for a year (one payment each); Free is the other plan.
 - Every account is on Free in "early access": nothing is blocked. Set `ENFORCE_LIMITS = True` in `plans.py`, and apply `plans.usage()` wherever a limit should stop something, when paid plans go live.
 - Payments are not connected. `ffk_core/billing.py` is the single place to plug a provider in (checkout, billing portal, webhook). Until `billing.ready()` is true, "Choose Pro" only saves the choice (`plan_interest` in the account's settings) and nobody is charged.
 - The subscription record (`subscription` setting) is written only by billing; the owner's FFK account shows as Studio, complimentary.

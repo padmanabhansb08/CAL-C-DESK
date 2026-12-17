@@ -4,9 +4,8 @@ const {dep,launchOptions}=require('./deps.cjs');
 const {chromium}=dep('playwright');
 const root=path.resolve(__dirname,'../public');
 const PLANS=[
-  {id:'free',name:'Free',tagline:'Run your first tournaments',price:{month:0,year:0},limits:{matchesPerMonth:12,templates:1},features:['12 matches a month']},
-  {id:'pro',name:'Pro',tagline:'Every week',highlight:true,price:{month:299,year:2999},limits:{matchesPerMonth:null,templates:null},features:['Unlimited matches']},
-  {id:'studio',name:'Studio',tagline:'Teams',price:{month:799,year:7999},limits:{matchesPerMonth:null,templates:null},features:['Your logo']}];
+  {id:'free',name:'Free',tagline:'Run your first tournaments',price:{'15d':0,'30d':0,year:0},limits:{matchesPerMonth:12,templates:1},features:['12 matches a month']},
+  {id:'pro',name:'Pro',tagline:'Every week',highlight:true,price:{'15d':500,'30d':700,year:4000},limits:{matchesPerMonth:null,templates:null},features:['Unlimited matches']}];
 let info,calls;
 const fresh=()=>{info={email:'asha@example.com',name:'',subscription:{plan:'free',status:'early_access',interval:null,currentPeriodEnd:null,cancelAtPeriodEnd:false},plans:PLANS,currency:'INR',usage:{matchesThisMonth:10,matchesTotal:14,teams:24,month:'2026-12',enforced:false},billingReady:false,interest:null};calls=[];};
 const server=http.createServer((req,res)=>{
@@ -47,19 +46,22 @@ const server=http.createServer((req,res)=>{
 
     // Plans: three cards, the current one marked, prices follow the period, and choosing saves the choice (nothing is bought).
     await page.getByRole('button',{name:'Plan & billing'}).click();
-    assert.equal(await page.locator('.plan-card').count(),3);
+    assert.equal(await page.locator('.plan-card').count(),2,'Free and Pro');
+    assert.equal(await page.locator('.segmented button').count(),3,'15 days, 30 days, 1 year');
     assert.equal(await page.locator('.plan-card.is-current h3').textContent(),'Free');
     assert.match(await page.locator('.status-pill').textContent(),/Early access/);
-    assert.match(await page.locator('.plan-card.is-featured .plan-price').textContent(),/2,999/,'Yearly is the default view');
-    await page.getByRole('button',{name:/^Monthly/}).click();
-    assert.match(await page.locator('.plan-card.is-featured .plan-price').textContent(),/299\s*\/month/);
+    assert.match(await page.locator('.plan-card.is-featured .plan-price').textContent(),/700\s*\/30 days/,'30 days is the default view');
+    await page.getByRole('button',{name:/^1 year/}).click();
+    assert.match(await page.locator('.plan-card.is-featured .plan-price').textContent(),/4,000\s*\/year/);
+    await page.getByRole('button',{name:/^15 days/}).click();
+    assert.match(await page.locator('.plan-card.is-featured .plan-price').textContent(),/500\s*\/15 days/);
     assert.equal(await page.getByRole('button',{name:'Manage billing'}).isDisabled(),true,'No billing portal before payments exist');
     await page.getByRole('button',{name:'Choose Pro'}).click();
     assert.match(await page.locator('.action-confirmation').textContent(),/Nothing is charged/);
     await page.locator('.action-confirmation').getByRole('button',{name:'Save my choice'}).click();
     await page.locator('.account-notice').waitFor();
-    assert.deepEqual(calls.filter(c=>c[0]==='/api/account/subscribe').at(-1)[1],{plan:'pro',interval:'month'});
-    assert.match(await page.locator('.account-notice').textContent(),/You chose Pro \(monthly\)/);
+    assert.deepEqual(calls.filter(c=>c[0]==='/api/account/subscribe').at(-1)[1],{plan:'pro',interval:'15d'});
+    assert.match(await page.locator('.account-notice').textContent(),/You chose Pro \(for 15 days\)/);
 
     // Usage: a meter against the plan's limit, and an honest note that limits are not applied yet.
     await page.getByRole('button',{name:'Usage'}).click();
