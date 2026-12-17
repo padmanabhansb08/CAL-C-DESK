@@ -71,14 +71,12 @@ async function run(){
     // The set's 12 teams come from its slot list and lobby (here: the first 12 teams), never from the registered list alone.
     await page.evaluate(async()=>{const war={...WarTournament.initial(),groups:{A:state.teams.slice(0,12).map(t=>t.id),B:[]}};await api('state',{...state,war});state=await api('state');render();await warNew('A');});
     assert.equal(await page.locator('#war-stage').inputValue(),'A');
-    assert.equal(await page.locator('#match-map').inputValue(),'Bermuda');
-    for(const [number,map] of [[2,'NexTerra'],[3,'Purgatory'],[4,'Kalahari'],[5,'Solara'],[6,'Bermuda']]){
-      await page.locator('#match-name').fill('Set A · Match '+number);assert.equal(await page.locator('#match-map').inputValue(),map);
-    }
-    await page.locator('#match-map').selectOption('Alpine');await page.locator('#match-name').fill('Set A · Match 6');assert.equal(await page.locator('#match-map').inputValue(),'Alpine','Re-typing the same match number must keep a manual map choice');
+    assert.equal(await page.locator('#match-map').inputValue(),'','The map is chosen by the organizer, never guessed');
+    await page.getByRole('button',{name:'Enter results by hand'}).click();assert.equal(await page.evaluate(()=>draft),null,'No match starts without a map');
+    await page.locator('#match-map').selectOption('Alpine');await page.locator('#match-name').fill('Match 6');assert.equal(await page.locator('#match-map').inputValue(),'Alpine');
     assert.deepEqual(await page.locator('#war-stage option').evaluateAll(o=>o.map(x=>x.value)),['','A'],'Only the current set and practice are offered');
-    await page.locator('#war-stage').selectOption('A');
-    assert((await page.locator('#comfort-set-context').innerText()).includes('Set A'),'Tournament helper should follow the selected set');
+    await page.locator('#war-stage').evaluate(el=>{el.value='A';el.dispatchEvent(new Event('change'));});assert(await page.locator('#war-stage').isHidden(),'The set picker is not shown: there is only one tournament');
+    assert((await page.locator('#comfort-set-context').innerText()).includes('counts toward the standings'),'Tournament helper should follow the selected set');
     assert(await page.locator('#scan').isDisabled(),'Reading needs at least one screenshot');
     await page.getByRole('button',{name:'Enter results by hand'}).click();
     await page.evaluate(()=>{

@@ -30,7 +30,7 @@ const server=http.createServer((req,res)=>{
     });
     await page.goto(base);
     await page.locator('.war-workspace .page-head h1').waitFor();
-    assert.equal(await page.locator('.war-workspace .page-head h1').textContent(),'Current set');
+    assert.equal(await page.locator('.war-workspace .page-head h1').textContent(),'Your tournament');
     assert.match(await page.locator('.page-meta').textContent(),/Step 1 of 2/,'A fresh set starts by loading the slot list and lobby screenshots');
     assert.equal(await page.locator('.war-facts dt').count(),3,'The summary row shows matches, teams and attention');
     assert.equal(await page.locator('.stage-strip, #bracket, #war-target, .war-tie').count(),0,'No stages, bracket, tie handling or match-count setting remain');
@@ -58,9 +58,9 @@ const server=http.createServer((req,res)=>{
     await page.locator('.champion').waitFor();
     assert.equal(await page.locator('.champion-name').textContent(),'FFK Team 01');
     assert.equal(await page.getByRole('button',{name:/^Add match/}).count(),0,'A full set takes no more matches');
-    assert.equal(await page.locator('.page-actions').getByRole('button',{name:'Start a new set',exact:true}).count(),1);
+    assert.equal(await page.locator('.page-actions').getByRole('button',{name:'Start a new tournament',exact:true}).count(),1);
     await page.evaluate(()=>warNew('A'));
-    await page.getByText('All matches of this set are saved. Start a new set to continue.',{exact:true}).waitFor();
+    await page.getByText('All six matches are saved. Start a new tournament to continue.',{exact:true}).waitFor();
     // A set locked by the old format can still be reopened.
     remote.war.qualified={A:remote.war.groups.A.slice(0,6)};
     await page.getByRole('button',{name:'Refresh saved data',exact:true}).click();
@@ -79,13 +79,13 @@ const server=http.createServer((req,res)=>{
     await page.locator('.champion').waitFor();
     const beforeReset=structuredClone(remote);
     await page.evaluate(()=>{draft={id:'reset-draft',name:'Unfinished',map:'Bermuda',rows:[]};window.dispatchEvent(new Event('pagehide'));});
-    await page.locator('.war-tools>summary').evaluate(el=>el.parentElement.open=true);await page.locator('.war-reset').click();await page.locator('.action-confirmation').getByRole('button',{name:'Keep this set',exact:true}).click();assert.deepEqual(remote,beforeReset);
+    await page.locator('.war-tools>summary').evaluate(el=>el.parentElement.open=true);await page.locator('.war-reset').click();await page.locator('.action-confirmation').getByRole('button',{name:'Keep this one',exact:true}).click();assert.deepEqual(remote,beforeReset);
     assert.equal(await page.evaluate(()=>draft.id),'reset-draft','Cancel preserves draft');
     await page.evaluate(()=>render());assert.match(await page.locator('.war-attention').textContent(),/Unfinished match: Unfinished/,'An unfinished match is listed with a way back to it');
-    failReset=true;await page.locator('.war-tools>summary').evaluate(el=>el.parentElement.open=true);await page.locator('.war-reset').click();await page.locator('.action-confirmation').getByRole('button',{name:'Start a new set',exact:true}).click();
+    failReset=true;await page.locator('.war-tools>summary').evaluate(el=>el.parentElement.open=true);await page.locator('.war-reset').click();await page.locator('.action-confirmation').getByRole('button',{name:'Start new tournament',exact:true}).click();
     await page.getByText('Reset failed for test',{exact:true}).waitFor();assert.deepEqual(remote,beforeReset);assert.equal(await page.evaluate(()=>draft.id),'reset-draft','Failed reset preserves draft');
-    failReset=false;await page.locator('.war-tools>summary').evaluate(el=>el.parentElement.open=true);await page.locator('.war-reset').click();await page.locator('.action-confirmation').getByRole('button',{name:'Start a new set',exact:true}).click();
-    await page.getByText('Ready for a new set. Load its slot list to begin.',{exact:true}).waitFor();
+    failReset=false;await page.locator('.war-tools>summary').evaluate(el=>el.parentElement.open=true);await page.locator('.war-reset').click();await page.locator('.action-confirmation').getByRole('button',{name:'Start new tournament',exact:true}).click();
+    await page.getByText('Ready for a new tournament. Add its teams to begin.',{exact:true}).waitFor();
     assert.equal(remote.matches.length,0);assert.deepEqual(remote.teams,beforeReset.teams);assert.deepEqual(remote.war.qualified,{});assert.deepEqual(remote.war.groups,{A:[],B:[]});assert.deepEqual(remote.war.cs,{});
     assert.deepEqual(remote.war.targets,{A:6,B:6,C:6},'Starting a new set must restore six matches');
     assert.equal(await page.evaluate(()=>draft),null);assert.equal(await page.evaluate(()=>localStorage.getItem('ffk-match-draft-v1')),null);

@@ -155,7 +155,7 @@ dialog button { border-radius: var(--r-sm) !important; }
   background: url("assets/claws.svg") center / contain no-repeat; opacity: 0.07;
 }
 .shell.comfort-shell .war-workspace > .page-head > div:first-child::before {
-  content: "Now playing"; display: block; margin-bottom: 8px;
+  content: "Six matches"; display: block; margin-bottom: 8px;
   font-size: 12px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--c-red-text);
 }
 .shell.comfort-shell .war-workspace > .page-head h1 { font-size: clamp(44px, 6vw, 68px) !important; }
@@ -343,3 +343,23 @@ dialog button { border-radius: var(--r-sm) !important; }
 .account-delete{margin-top:18px}
 .account-delete summary{cursor:pointer;color:var(--c-red-text);min-height:40px}
 .account-delete input{width:100%;margin:6px 0 10px}
+
+/* Upload: small previews, so the Read button stays close; on phones it sits above the bottom menu. */
+.selected-previews { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)) !important; gap: 8px !important; }
+.selected-previews img, .selected-previews:has(figure:only-child) img { height: 84px !important; max-height: 84px !important; min-height: 0 !important; }
+.selected-previews:has(figure:only-child) { grid-template-columns: repeat(auto-fill, minmax(104px, 140px)) !important; }
+.selected-previews figcaption { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: 4px !important; }
+.selected-previews .remove-upload { margin: 4px 0 0 !important; width: 100%; }
+@media (max-width: 760px) {
+  .comfort-intake[open] .comfort-intake-actions:has(#scan:not(:disabled)) { position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 30; margin: 0; }
+  .comfort-intake[open]:has(#scan:not(:disabled)) { padding-bottom: 72px; }
+  .comfort-intake-actions #scan { width: 100%; }
+}
+.shell.comfort-shell button.desk-noresult { background: transparent; border-color: transparent; color: var(--c-text-3); text-decoration: underline; min-height: 36px; padding: 0 6px; font-size: 13px; }
+.share-link { border-top: 1px solid var(--c-line); padding-top: 12px; margin-top: 12px; }
+.share-link h3 { margin: 0 0 2px; font-size: 15px; }
+.share-link input { width: 100%; margin: 6px 0; }
+.backup-restore { margin-top: 16px; }
+.backup-restore summary { cursor: pointer; color: var(--c-text-2); min-height: 40px; }
+.mobile-account > summary::before { content: none !important; display: none !important; }
+.war-intake[hidden] { display: none !important; }

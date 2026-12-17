@@ -25,26 +25,28 @@
   // Everything that needs the organizer, in one list, each with the button that fixes it.
   function attention(){
     const items=[],d=draftInfo(),p=progress(state),loose=state.matches.filter(m=>!m.stage).length;
-    if(d)items.push({text:`Unfinished match: ${d.name} · ${d.done} of 12 teams checked`,label:'Resume',on:'resumeMatchDraft()'});
+    if(d)items.push({text:`Unfinished match: ${d.name.replace(/^Set [ABC] · /,'')} · ${d.done} of 12 teams checked`,label:'Resume',on:'resumeMatchDraft()'});
     if(p.locked)items.push({text:'This set was locked by the old tournament format, so no more matches can be added',label:'Unlock',on:`warReopen('${SET}')`});
-    if(loose&&!p.locked&&p.played<p.target)items.push({text:`${loose} saved match${loose>1?'es are':' is'} not in this set, so ${loose>1?'they do':'it does'} not count`,label:'Assign',on:"document.querySelector('#loose-matches')?.scrollIntoView({behavior:'smooth',block:'center'})"});
+    if(loose&&!p.locked&&p.played<p.target)items.push({text:`${loose} saved match${loose>1?'es are':' is'} not counted in the standings`,label:'Assign',on:"document.querySelector('#loose-matches')?.scrollIntoView({behavior:'smooth',block:'center'})"});
     return items;
   }
   const attentionList=items=>items.length?`<section class="war-attention" aria-labelledby="attention-title"><h2 id="attention-title">Needs attention <span>${items.length}</span></h2><ul>${items.map(i=>`<li><span>${esc(i.text)}</span><button type="button" onclick="${i.on}">${i.label}</button></li>`).join('')}</ul></section>`:'';
   function facts(items){
     const p=progress(state),ok=loaded(),cell=(k,v,sub,done,of)=>`<div><dt>${k}</dt><dd>${v}</dd><small>${sub}</small>${of?`<span class="fact-bar" aria-hidden="true"><i style="width:${Math.round(100*Math.min(1,done/of))}%"></i></span>`:''}</div>`;
-    return `<dl class="war-facts" aria-label="Set summary">${cell('Matches',p.played+'/'+p.target,p.played>=p.target?'all played':(p.target-p.played)+' left to play',p.played,p.target)}${cell('Teams',ok?'12':'—',ok?'in this set':'load the slot list')}${cell('Attention',items.length||'None',items.length?'listed below':'nothing waiting')}</dl>`;
+    return `<dl class="war-facts" aria-label="Set summary">${cell('Matches',p.played+'/'+p.target,p.played>=p.target?'all played':(p.target-p.played)+' left to play',p.played,p.target)}${cell('Teams',ok?'12':'—',ok?'loaded':'not loaded yet')}${cell('Attention',items.length||'None',items.length?'listed below':'nothing waiting')}</dl>`;
   }
-  const assignRow=m=>`<div class="war-match-assign"><span>${esc(m.name)}<small>${m.stage?'In this set':'Not in this set'}</small></span><select aria-label="Set for ${esc(m.name)}" data-war-link="${esc(m.id)}"><option value="">Practice</option><option value="${SET}" ${m.stage===SET?'selected':''}>This set</option></select><button type="button" onclick="warLink('${esc(m.id)}')">Save</button></div>`;
+  const assignRow=m=>`<div class="war-match-assign"><span>${esc(m.name)}<small>${m.stage?'Counted':'Not counted'}</small></span><select aria-label="Set for ${esc(m.name)}" data-war-link="${esc(m.id)}"><option value="">Don't count</option><option value="${SET}" ${m.stage===SET?'selected':''}>Count it</option></select><button type="button" onclick="warLink('${esc(m.id)}')">Save</button></div>`;
 
   // One line that says where the set stands, and the one action that moves it forward.
   function status(){
     const p=progress(state),ok=loaded();
     if(!ok){
-      return {meta:'Step 1 of 2 · load the slot list and lobby screenshots',action:action('Load teams',`slotListForm('${SET}')`,true)};
+      return {meta:'Step 1 of 2 · add the 12 teams from your slot list',action:action('Load teams',`slotListForm('${SET}')`,true)};
     }
     if(p.locked)return {meta:`${p.played} of ${p.target} matches played · locked`,action:null};
-    if(p.played>=p.target)return {meta:`All ${p.target} matches played · final standings`,action:action('Start a new set',"comfortResetWar()",true)};
+    if(p.played>=p.target)return {meta:`All ${p.target} matches played · final standings`,action:action('Start a new tournament',"comfortResetWar()",true)};
+    const d=draftInfo();
+    if(d)return {meta:`${p.played} of ${p.target} matches played · match ${p.played+1} is half checked`,action:action('Resume match',"resumeMatchDraft()",true)};
     if(p.played===0)return {meta:'12 teams ready · step 2: add match 1',action:action('Reload teams',`slotListForm('${SET}')`)+action('Add match 1',`warNew('${SET}')`,true)};
     return {meta:`${p.played} of ${p.target} matches played · next: match ${p.played+1}`,action:action(`Add match ${p.played+1}`,`warNew('${SET}')`,true)};
   }
@@ -55,25 +57,25 @@
   let resetting=false;
   window.comfortResetWar=async()=>{
     if(busy||resetting)return toast('Wait for the current operation to finish.','warning');
-    const confirmed=await confirmAction({title:'Start a new set?',message:'This clears the saved matches and the team list of the current set'+(draft?', plus your unfinished match draft':'')+'. Registered teams, players and learned name corrections are kept. Download a backup first if you still need these results.',accept:'Start a new set',cancel:'Keep this set'});
+    const confirmed=await confirmAction({title:'Start a new tournament?',message:'This clears the saved matches and the team list'+(draft?', plus your unfinished match draft':'')+'. Registered teams, players and learned name corrections are kept. Download a backup first if you still need these results.',accept:'Start new tournament',cancel:'Keep this one'});
     if(!confirmed||resetting)return;resetting=true;busy=true;
     const controls=[...document.querySelectorAll('.war-workspace button, .nav button')].filter(control=>!control.disabled);controls.forEach(control=>control.disabled=true);
     const button=document.querySelector('.war-reset');if(button){button.disabled=true;button.textContent='Clearing…';}
     try{
       const clean={...state,matches:[],war:WarTournament.initial()};
-      await api('state',clean);state=clean;draft=null;clearImages();root.clearDraftAfterWarReset?.();selected=null;tab='teams';page='war';busy=false;render();toast('Ready for a new set. Load its slot list to begin.');
+      await api('state',clean);state=clean;draft=null;clearImages();root.clearDraftAfterWarReset?.();selected=null;tab='teams';page='war';busy=false;render();toast('Ready for a new tournament. Add its teams to begin.');
     }catch(e){toast(e.message,'error');}
-    finally{resetting=false;busy=false;controls.forEach(control=>{if(control.isConnected)control.disabled=false;});if(button?.isConnected){button.disabled=false;button.textContent='Start a new set…';}}
+    finally{resetting=false;busy=false;controls.forEach(control=>{if(control.isConnected)control.disabled=false;});if(button?.isConnected){button.disabled=false;button.textContent='Start a new tournament…';}}
   };
   const oldNew=warNew;
   window.warNew=async set=>{
     if(busy)return toast('Wait for the current results to finish.','warning');
     const p=progress(state,set);
-    if(p.played>=p.target)return toast('All matches of this set are saved. Start a new set to continue.','error');
+    if(p.played>=p.target)return toast('All six matches are saved. Start a new tournament to continue.','error');
     await oldNew(set);
     if(page==='upload'&&!draft&&document.querySelector('#war-stage')){
       const stage=document.querySelector('#war-stage');stage.value=set;stage.dispatchEvent(new Event('change'));
-      document.querySelector('#match-name').value='Set '+set+' · Match '+(p.played+1);
+      document.querySelector('#match-name').value='Match '+(p.played+1);
     }
   };
 
@@ -87,13 +89,13 @@
   }
   function winner(rows,p){
     const top=rows[0];if(!top||p.played<p.target||!top.matches)return '';
-    return `<section class="champion" aria-label="Set winner"><div class="champion-cup">${CUP}</div><div><span class="champion-label">Set winner</span><h2 class="champion-name">${esc(top.teamName)}</h2><p>${top.total} points · ${top.kills} kills · ${top.wins} ${top.wins===1?'win':'wins'}</p></div></section>`;
+    return `<section class="champion" aria-label="Winner"><div class="champion-cup">${CUP}</div><div><span class="champion-label">Winner</span><h2 class="champion-name">${esc(top.teamName)}</h2><p>${top.total} points · ${top.kills} kills · ${top.wins} ${top.wins===1?'win':'wins'}</p></div></section>`;
   }
   function body(){
     const p=progress(state);
     if(!loaded())return '';
     const rows=standingsRows(),matches=WarTournament.matches(withWar(),SET),loose=state.matches.filter(m=>!m.stage);
-    const assign=loose.length&&!p.locked&&p.played<p.target?`<section class="war-section" id="loose-matches" aria-labelledby="loose-title"><div class="section-head"><h2 id="loose-title">Not in this set</h2><p>Assign them so they count</p></div>${loose.map(assignRow).join('')}</section>`:'';
+    const assign=loose.length&&!p.locked&&p.played<p.target?`<section class="war-section" id="loose-matches" aria-labelledby="loose-title"><div class="section-head"><h2 id="loose-title">Not counted</h2><p>Count them in the standings if they belong here</p></div>${loose.map(assignRow).join('')}</section>`:'';
     return `${winner(rows,p)}<section class="war-section" aria-labelledby="standings-title">
       <div class="section-head"><h2 id="standings-title">Standings</h2><p>Ranked by points, kills, wins, placement</p></div>
       <p class="war-progress-label">${p.played} of ${p.target} matches played</p><div class="war-progress" role="progressbar" aria-label="Matches played" aria-valuemin="0" aria-valuemax="${p.target}" aria-valuenow="${p.played}"><span style="width:${Math.min(100,p.played/p.target*100)}%"></span></div>
@@ -105,14 +107,14 @@
   }
   window.comfortResult=id=>{selected=id;go('results');};
   function tools(){
-    return `<details class="war-tools"><summary>Start a new set</summary><div class="war-tools-body">
-      <div class="war-setting war-danger"><div><h3>Start a new set</h3><p>Clears the saved matches and the team list of this set so you can load the next slot list. Registered teams, players and your password stay.</p></div><button type="button" class="danger war-reset" onclick="comfortResetWar()">Start a new set…</button></div>
+    return `<details class="war-tools"><summary>Start a new tournament</summary><div class="war-tools-body">
+      <div class="war-setting war-danger"><div><h3>Start a new tournament</h3><p>Clears the six matches and the team list so you can add the next slot list. Learned player name corrections stay.</p></div><button type="button" class="danger war-reset" onclick="comfortResetWar()">Start a new tournament…</button></div>
     </div></details>`;
   }
   window.renderWar=function(){
     const st=status(),items=attention(),fresh=!state.matches.length&&!loaded();
-    const start=`<section class="war-section" aria-labelledby="start-title"><div class="section-head"><h2 id="start-title">Getting started</h2></div><ol class="home-steps"><li><strong>Load the teams.</strong> Paste the slot list and add the room lobby screenshots; each slot gives its team four players.</li><li><strong>Add the six matches.</strong> A match that reads with confidence saves itself; you only check a doubtful reading.</li></ol></section>`;
-    return `<div class="war-workspace">${pageHead('Current set',st.meta.charAt(0).toUpperCase()+st.meta.slice(1),st.action)}<p id="war-feedback" class="error" role="alert" tabindex="-1" hidden></p>${facts(items)}${attentionList(items)}${fresh?start:''}${body()}${tools()}</div>`;
+    const start=`<section class="war-section" aria-labelledby="start-title"><div class="section-head"><h2 id="start-title">Getting started</h2></div><ol class="home-steps"><li><strong>Add the teams.</strong> Paste your slot list and add the room lobby screenshots. The app learns each team's four players from them.</li><li><strong>Add the six matches.</strong> Upload each match's result screenshots. Clear readings save themselves; you only check the unclear ones.</li></ol></section>`;
+    return `<div class="war-workspace">${pageHead('Your tournament',st.meta.charAt(0).toUpperCase()+st.meta.slice(1),st.action)}<p id="war-feedback" class="error" role="alert" tabindex="-1" hidden></p>${facts(items)}${attentionList(items)}${fresh?start:''}${body()}${tools()}</div>`;
   };
   root.pageMounted=current=>{
     const act=document.querySelector('.page-actions .primary');if(act&&current==='war'){act.setAttribute('aria-keyshortcuts','N');act.title='Shortcut: N';}

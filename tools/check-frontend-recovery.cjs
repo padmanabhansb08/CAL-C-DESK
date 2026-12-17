@@ -31,11 +31,11 @@ const server=http.createServer(async(req,res)=>{
   assert.equal(requests.filter(p=>p==='/ocr-batch.js').length,2,'only the failed script is requested again');
 
   // A new match resets placement/Undo state; navigating the same draft retains its placement.
-  await page.locator('#manual').click();await page.locator('[data-jump="11"]').click();
+  await page.evaluate(()=>{document.querySelector('#match-map').value='Bermuda';});await page.locator('#manual').click();await page.locator('[data-jump="11"]').click();
   await page.evaluate(()=>{draft.rows.forEach((r,i)=>{r.teamId=state.teams[i].id;r.players=state.teams[i].players.map(p=>({playerId:p.id,name:p.name,kills:1}));});redrawReview();});
   await page.locator('#desk-confirm-ready').click();assert.equal(await page.locator('#desk-undo-bulk').count(),1);
   const previousDraftId=await page.evaluate(()=>draft.id);
-  await page.locator('.intake-panel').evaluate(el=>el.open=true);await page.locator('#manual').click();await page.getByRole('button',{name:'Start fresh',exact:true}).click();await page.waitForFunction(id=>draft.id!==id,previousDraftId);
+  await page.locator('.intake-panel').evaluate(el=>el.open=true);await page.evaluate(()=>{document.querySelector('#match-map').value='Bermuda';});await page.locator('#manual').click();await page.getByRole('button',{name:'Start fresh',exact:true}).click();await page.waitForFunction(id=>draft.id!==id,previousDraftId);
   assert.equal(await page.locator('.desk-row:visible').getAttribute('id'),'review-team-0','a fresh draft starts at placement 1');
   assert.equal(await page.locator('#desk-undo-bulk,#desk-undo-one').count(),0,'a fresh draft has no stale Undo controls');
   await page.locator('[data-jump="5"]').click();await page.evaluate(()=>go('roster'));await page.evaluate(()=>go('upload'));
@@ -52,7 +52,7 @@ const server=http.createServer(async(req,res)=>{
   const next=await context.newPage();let failPanels=true;await next.route('**/panel-editor.js*',r=>{if(failPanels){failPanels=false;return r.abort();}return r.continue();});
   await next.goto(origin);await next.waitForSelector('.shell');await next.evaluate(()=>go('upload'));await next.locator('#reader-retry').waitFor({state:'visible'});
   await next.evaluate(()=>go('roster'));await next.evaluate(()=>go('upload'));await next.waitForSelector('#manual');assert.equal(await next.evaluate(()=>typeof editPanels),'function');
-  await next.setViewportSize({width:1440,height:1000});await next.locator('#manual').click();
+  await next.setViewportSize({width:1440,height:1000});await next.evaluate(()=>{document.querySelector('#match-map').value='Bermuda';});await next.locator('#manual').click();
   assert.equal(await next.locator('.desk-row:visible').count(),12,'desktop drafts default to all teams');
   await next.setViewportSize({width:390,height:844});await next.evaluate(()=>{draft={id:'new-phone',name:'New phone draft',map:'Bermuda',entry:'manual',rows:blankRows()};redrawReview();});
   assert.equal(await next.locator('.desk-row:visible').count(),1,'a new phone draft adapts the default after a desktop draft');

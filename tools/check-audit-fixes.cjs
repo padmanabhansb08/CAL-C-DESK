@@ -50,7 +50,7 @@ async function run(){
 
     // #1 A failed re-read keeps the reviewed draft (on screen and in autosave).
     await open();
-    await page.evaluate(()=>go('upload'));await page.waitForSelector('#dropzone');
+    await page.evaluate(()=>go('upload'));await page.waitForSelector('#dropzone');await page.evaluate(()=>{document.querySelector('#match-map').value='Bermuda';});
     await page.evaluate(()=>{draft={id:'kept',name:'Kept',map:'Bermuda',rows:blankRows()};draft.rows[0].players[0].kills=17;redrawReview();});
     await page.locator('#screenshots').setInputFiles({name:'broken.png',mimeType:'image/png',buffer:Buffer.from('not an image')});
     await page.locator('.intake-panel').evaluate(el=>el.open=true);
@@ -81,7 +81,7 @@ async function run(){
     // #5 Screenshots stay visible with View and Adjust panels; #30 panels can be set without a pointer.
     await page.evaluate(()=>{const c=document.createElement('canvas');c.width=1392;c.height=640;c.getContext('2d').fillRect(0,0,1392,640);images=[{url:c.toDataURL(),image:c,layout:{panels:[1,2,3]},fileKey:'x'}];draft.entry=undefined;redrawReview();});
     assert(await page.locator('#sources').isVisible(),'#5 the screenshot tray is visible');
-    assert(await page.locator('#sources').getByRole('button',{name:'Adjust panels'}).isVisible(),'#5 Adjust panels is reachable');
+    assert(await page.locator('#sources').getByRole('button',{name:'Fix team boxes'}).isVisible(),'#5 Fix team boxes is reachable');
     await page.locator('#sources').getByRole('button',{name:'View',exact:true}).click();
     assert(await page.locator('#source-canvas').isVisible(),'#5 the full screenshot opens');
     await page.click('#source-zoom');assert.equal(await page.getAttribute('#source-zoom','aria-pressed'),'true');

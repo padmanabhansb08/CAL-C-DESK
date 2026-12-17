@@ -14,7 +14,7 @@
     const serialized=JSON.stringify(draft);let cropsOmitted=false;
     try{if(serialized!==lastDraftJSON){localStorage.setItem(draftKey,JSON.stringify({version:1,draft,savedAt:new Date().toISOString()}));lastDraftJSON=serialized;}draftSaved=true;}
     catch{try{localStorage.setItem(draftKey,JSON.stringify({version:1,draft},(key,value)=>key==='evidenceCrop'?undefined:value));draftSaved=true;cropsOmitted=true;}catch{draftSaved=false;}}
-    const status=$('#draft-status');if(status)status.textContent=draftSaved?(cropsOmitted?'Saved automatically':'Saved automatically'):'Draft could not be saved — keep this tab open';
+    const status=$('#draft-status');if(status)status.textContent=draftSaved?'Your progress is kept on this device':'Progress could not be kept — keep this tab open';
   }
   function forget(){lastDraftJSON='';try{localStorage.removeItem(draftKey);}catch{}}
   window.clearDraftAfterWarReset=function(){forget();pendingFiles=[];clearUploadPreviews();lastReviewedDraft='';reviewMode='pending';};
@@ -50,15 +50,16 @@
   const MAPS=['Bermuda','NexTerra','Purgatory','Kalahari','Solara','Alpine'];
   function stagePicker(stage){
     const w=state.war||WarTournament.initial(),locked=set=>!!w.qualified?.[set];
-    return `<label class="war-intake">Tournament set<select id="war-stage" ${draft?'disabled':''} aria-describedby="comfort-set-context"><option value="" ${stage?'':'selected'}>Practice / unassigned</option>${['A'].map(set=>`<option value="${set}" ${stage===set?'selected':''}>Set ${set}${locked(set)?' · Locked':''}</option>`).join('')}</select></label>`;
+    // One tournament at a time: the choice is kept for the code, not shown.
+    return `<label class="war-intake" hidden>Counts toward<select id="war-stage" ${draft?'disabled':''} aria-describedby="comfort-set-context"><option value="" ${stage?'':'selected'}>Practice / unassigned</option>${['A'].map(set=>`<option value="${set}" ${stage===set?'selected':''}>Set ${set}${locked(set)?' · Locked':''}</option>`).join('')}</select></label>`;
   }
   intake=function(){
     const reviewed=draft?.rows.filter(r=>r.confirmed).length||0;
     return header('Match workflow',draft?'Check match results':'New match')+`<ol class="workflow"><li class="${draft?'done':'current'}"><b>1</b> Upload</li><li class="${draft?'current':''}"><b>2</b> Check results</li><li class="${reviewed===12?'current':''}"><b>3</b> Save & export</li></ol>
       <details class="panel intake-panel comfort-intake" ${draft?'':'open'}><summary>${draft?'Match setup & screenshots':'Set up this match'}</summary>
-      <p class="comfort-intake-intro">Choose the tournament set and map, then add the final result screenshots.</p>
-      <div class="form-grid comfort-match-fields">${stagePicker(draft?.stage||'')}<label>Match name<input id="match-name" maxlength="70" value="${esc(draft?.name||'Match '+(state.matches.length+1))}" placeholder="For example, Set A · Match 1"></label><label>Map<select id="match-map" aria-label="Map played in this match">${MAPS.map(map=>`<option ${draft?.map===map?'selected':''}>${map}</option>`).join('')}</select></label></div>      <div class="comfort-set-context" id="comfort-set-context" role="status"></div>
-      <div class="dropzone" id="dropzone"><label for="screenshots" class="upload-picker"><span class="upload-symbol">${uiIcon('upload_file',{size:'lg'})}</span><strong>Add your match screenshots</strong><span>Drop images here or click to choose</span></label><p class="comfort-upload-help">Cover all 12 placements. Overlapping screenshots are okay.</p><input id="screenshots" class="native-file-input" aria-label="Result screenshots" type="file" accept="image/png,image/jpeg,image/webp,.zip,application/zip" multiple ${busy?'disabled':''}><p id="file-summary" class="caption"></p><div id="selected-previews" class="selected-previews" aria-label="Selected screenshot previews" hidden></div></div>
+      <p class="comfort-intake-intro">Pick the map, then add the final result screenshots.</p>
+      <div class="form-grid comfort-match-fields">${stagePicker(draft?.stage||'')}<label>Match name<input id="match-name" maxlength="70" value="${esc((draft?.name||'Match '+(state.matches.length+1)).replace(/^Set [ABC] · /,''))}" placeholder="For example, Match 1"></label><label>Map<select id="match-map" aria-label="Map played in this match" required><option value="" ${draft?.map?'':'selected'} disabled>Choose the map…</option>${MAPS.map(map=>`<option ${draft?.map===map?'selected':''}>${map}</option>`).join('')}</select></label></div>      <div class="comfort-set-context" id="comfort-set-context" role="status"></div>
+      <div class="dropzone" id="dropzone"><label for="screenshots" class="upload-picker"><span class="upload-symbol">${uiIcon('upload_file',{size:'lg'})}</span><strong>Add your match screenshots</strong><span>Drop images or a .zip here, or tap to choose</span></label><p class="comfort-upload-help">Cover all 12 placements. Overlapping screenshots are okay.</p><input id="screenshots" class="native-file-input" aria-label="Result screenshots" type="file" accept="image/png,image/jpeg,image/webp,.zip,application/zip" multiple ${busy?'disabled':''}><p id="file-summary" class="caption"></p><div id="selected-previews" class="selected-previews" aria-label="Selected screenshot previews" hidden></div></div>
       <div class="actions comfort-intake-actions"><button type="button" id="scan" class="primary brand-main-action" disabled>Read screenshots →</button></div><p class="comfort-file-status" id="comfort-file-status" aria-live="polite"></p>
       <div class="comfort-manual-path"><span>No screenshots?</span><button type="button" id="manual" class="plain-action comfort-manual" ${busy?'disabled':''}>Enter results by hand</button></div>
       <p id="ocr-status" role="status"></p><progress id="ocr-progress" max="1" value="0" hidden></progress></details>
@@ -68,17 +69,17 @@
   // says how many screenshots it will read.
   function setContext(){
     const context=$('#comfort-set-context');if(!context)return;
-    const set=$('#war-stage')?.value,w=state.war;let text='Practice match · saved results stay outside the tournament standings.';
+    const set=$('#war-stage')?.value,w=state.war;let text='Not counted in the standings: add the 12 teams on the Tournament page first.';
     if(set){
       const count=w?.groups?.[set]?.length||0;
-      text='Set '+set+' · Battle Royale · one of the set’s six matches, counted in its standings.';
-      if(count!==12)text+=' The 12 teams in your first saved points table become this set’s team list.';
-      if(w?.qualified?.[set])text+=' This set is locked.';
+      const played=state.matches.filter(m=>m.stage===set).length;
+      text='Match '+(played+1)+' of 6 · counts toward the standings.';
+      if(count!==12)text+=' The 12 teams in your first saved points table become the team list.';
     }
     context.textContent=text;context.classList.toggle('is-practice',!set);
   }
   function syncMap(){
-    if(draft||!window.WarGuide)return;const map=$('#match-map'),name=$('#match-name'),set=$('#war-stage')?.value||'';if(!map||!name)return;
+    return;const map=$('#match-map'),name=$('#match-name'),set=$('#war-stage')?.value||'';if(!map||!name)return;
     const explicit=name.value.match(/(?:^|\s)Match\s+(\d+)$/i),number=explicit?Number(explicit[1]):state.matches.filter(m=>set?m.stage===set:true).length+1,key=set+':'+number;
     if(map.dataset.rotationKey===key)return;map.value=WarGuide.mapForMatch(number);map.dataset.rotationKey=key;
   }
@@ -147,7 +148,7 @@
     return `<div class="desk-player${missing?' is-missing':''}${unmatched?' is-unmatched':''}${manual?' is-manual':''}">
       ${manual?'':`<div class="desk-crop">${evidence(r,j)}${p.rawName?`<span class="desk-read">Read: ${esc(p.rawName)}</span>`:''}</div>`}
       <div class="desk-fields">
-        <label class="desk-name"><span class="sr-only">Placement ${r.placement}, player ${j+1}</span><select data-player="${i},${j}" ${team?'':'disabled'}><option value="">${team?'Pick player…':'Pick the team first'}</option>${options}<option value="__sub" ${p.isSubstitute?'selected':''}>Substitute (not on roster)</option></select></label>
+        <label class="desk-name"><span class="sr-only">Placement ${r.placement}, player ${j+1}</span><select data-player="${i},${j}" ${team?'':'disabled'}><option value="">${team?'Pick player…':'Pick the team first'}</option>${options}<option value="__sub" ${p.isSubstitute?'selected':''}>Someone else (substitute)</option></select></label>
         <label class="desk-kills"><input data-kills="${i},${j}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" enterkeyhint="done" value="${p.kills??''}" placeholder="?" aria-label="Placement ${r.placement}, player ${j+1} kills" aria-invalid="${missing}"><span aria-hidden="true">kills</span></label>
       </div>
       ${p.isSubstitute?`<label class="desk-sub">Substitute name<input data-sub-name="${i},${j}" maxlength="90" value="${esc(p.name)}"></label>`:''}
@@ -164,7 +165,7 @@
       <span class="desk-status desk-status-${s}">${ICON[s]}<span>${LABEL[s]}</span></span>
       ${open?`<label class="desk-team"><span class="sr-only">Team that finished #${r.placement}</span><select data-team="${i}"><option value="">Pick the team…</option>${teamOptions}</select></label>`:`<strong class="desk-team-name">${r.noResult?'No result submitted':esc(team?.name||'No team')}</strong>`}
       ${r.noResult?'':`<span class="desk-sum"><span><b>${sum.kills??'–'}</b> kills</span><span><b>${sum.points??'–'}</b> pts</span></span>`}
-      ${s==='confirmed'?`<button type="button" class="desk-edit" data-edit="${i}" aria-label="Change placement ${r.placement}">Change</button>`:`<button type="button" class="desk-confirm${s==='ready'?' is-ready':''}" data-confirm="${i}" aria-label="Confirm placement ${r.placement}">Confirm</button><button type="button" class="desk-noresult" data-noresult="${i}" aria-label="No result for placement ${r.placement}">No result</button>`}
+      ${s==='confirmed'?`<button type="button" class="desk-edit" data-edit="${i}" aria-label="Change placement ${r.placement}">Change</button>`:`<button type="button" class="desk-confirm${s==='ready'?' is-ready':''}" data-confirm="${i}" aria-label="Confirm placement ${r.placement}">Confirm</button><button type="button" class="desk-noresult" data-noresult="${i}" aria-label="No team at placement ${r.placement}">No team here</button>`}
     </div>${s==='check'?`<p class="desk-why">${problems(r).map(esc).join(' · ')}</p>`:''}`;
   }
   function deskRow(r,i){
@@ -194,7 +195,7 @@
   }
   function saveBar(){
     const c=counts(),total=draft.rows.length,left=total-c.confirmed;
-    return `<div><strong>${c.confirmed}/${total} teams confirmed</strong><span id="draft-status" class="caption">Saved automatically on this device</span></div><div class="actions"><button type="button" onclick="discard()" class="danger">Discard draft</button><button type="button" class="primary" onclick="finalize()" ${left?'disabled':''}>${left?`Save results · ${left} to confirm`:'Save results →'}</button></div>`;
+    return `<div><strong>${c.confirmed}/${total} teams confirmed</strong><span id="draft-status" class="caption">Your progress is kept on this device</span></div><div class="actions"><button type="button" onclick="discard()" class="danger">Discard draft</button><button type="button" class="primary" onclick="finalize()" ${left?'disabled':''}>${left?`Save results · ${left} to confirm`:'Save results →'}</button></div>`;
   }
   review=function(){
     // Keep the current placement when navigating the same draft, but never carry progress/Undo
@@ -306,7 +307,7 @@
       const input=$('#screenshots'),drop=$('#dropzone');if(pendingFiles.length){const transfer=new DataTransfer();pendingFiles.forEach(f=>transfer.items.add(f));input.files=transfer.files;}
       const summarize=()=>{
         clearUploadPreviews();pendingFiles=[...input.files];
-        $('#file-summary').textContent=pendingFiles.length?`${pendingFiles.length} of 6 images added · drop more images to add them`:'PNG, JPG or WebP · up to 6 images · 15 MB each';
+        $('#file-summary').textContent=pendingFiles.length?`${pendingFiles.length} of 6 images added`:'PNG, JPG, WebP or a .zip of them · up to 6 images';
         const previews=$('#selected-previews');
         previews.replaceChildren();previews.hidden=!pendingFiles.length;
         pendingFiles.forEach((file,index)=>{
@@ -315,7 +316,7 @@
           link.href=url;link.target='_blank';link.rel='noopener';link.setAttribute('aria-label','Open screenshot '+(index+1)+' preview');
           image.src=url;image.alt='Screenshot '+(index+1)+': '+file.name;image.decoding='async';caption.textContent=file.name;
           image.onerror=()=>{caption.textContent='Preview unavailable: '+file.name;};
-          remove.type='button';remove.className='remove-upload';remove.textContent='× Remove image';remove.setAttribute('aria-label','Remove '+file.name);remove.disabled=busy;
+          remove.type='button';remove.className='remove-upload';remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+file.name);remove.disabled=busy;
           remove.onclick=event=>{
             event.preventDefault();event.stopPropagation();if(busy)return toast('Wait for screenshot reading to finish.','warning');
             const transfer=new DataTransfer();[...input.files].forEach((selected,selectedIndex)=>{if(selectedIndex!==index)transfer.items.add(selected);});
@@ -336,7 +337,7 @@
         setSelection(combined);summarize();uploadStatus();
       };
       input.onchange=()=>addFiles([...input.files]);summarize();uploadStatus();
-      const stage=$('#war-stage');stage?.addEventListener('change',()=>{const name=$('#match-name');if(name&&/^(Set [ABC] · )?Match \d+$/.test(name.value)&&stage.value)name.value='Set '+stage.value+' · Match '+(state.matches.filter(m=>m.stage===stage.value).length+1);setContext();syncMap();});
+      const stage=$('#war-stage');stage?.addEventListener('change',()=>{const name=$('#match-name');if(name&&/^(Set [ABC] · )?Match \d+$/.test(name.value)&&stage.value)name.value='Match '+(state.matches.filter(m=>m.stage===stage.value).length+1);setContext();syncMap();});
       $('#match-name').addEventListener('input',syncMap);setContext();syncMap();
       drop.ondragover=e=>{e.preventDefault();if(!busy)drop.classList.add('drag-active');};drop.ondragleave=()=>drop.classList.remove('drag-active');drop.ondrop=e=>{e.preventDefault();e.stopPropagation();drop.classList.remove('drag-active');const items=Array.from(e.dataTransfer.items||[]).filter(item=>item.kind==='file').map(item=>item.getAsFile()).filter(Boolean);addFiles(items.length?items:Array.from(e.dataTransfer.files||[]));};
       ['#match-name','#match-map'].forEach(selector=>$(selector).addEventListener('input',remember));

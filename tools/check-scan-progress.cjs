@@ -28,7 +28,7 @@ const server=http.createServer(async(req,res)=>{
     const page=await browser.newPage({viewport:{width:1366,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.route('https://**',route=>route.fulfill({status:200,body:''}));
     await page.goto(origin);await page.waitForSelector('.comfort-shell');
-    await page.evaluate(()=>go('upload'));
+    await page.evaluate(()=>go('upload'));await page.locator('#match-map').selectOption('Bermuda');
     // An earlier, unsaved result must survive a cancelled re-read.
     await page.getByRole('button',{name:'Enter results by hand'}).click();
     await page.evaluate(()=>{draft.rows[0].teamId='team-0';draft.name='Kept draft';redrawReview();});

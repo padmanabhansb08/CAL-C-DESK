@@ -14,3 +14,4 @@ html:not([data-brand="ffk"]) :is(.ffk-smoke, #bolts, #embers, #bc-bolts, #bc-emb
 .general-brand { display: flex; align-items: center; gap: 18px; font: 800 58px/0.9 var(--display, "Barlow Condensed", sans-serif); color: #fff; letter-spacing: .03em; }
 .general-brand img { width: 96px; height: 96px; }
 .general-brand small { display: block; margin-top: 8px; font-size: 20px; letter-spacing: .24em; color: var(--ffk-red-hot, #6d9bff); }
+@media (max-width: 540px) { html:not([data-brand="ffk"]) .comfort-top-title:before { content: "WAR DESK"; } }
