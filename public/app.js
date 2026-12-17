@@ -21,7 +21,7 @@ let serverError=null,state={teams:[],matches:[]}, page=lastPage(), selected=null
 
 // Heavy tools load on first use, in order: the screenshot reader on the results check page, the export
 // tools when Export is chosen, and the in-browser reader only when the server cannot read screenshots.
-const MODULES={reader:['digit-templates.js?v=2','layout.js?v=1','ocr.js?v=16','ocr-learning.js?v=1','ocr-batch.js?v=1','panel-editor.js?v=2'],export:['scoreboard.js?v=6','killgraph.js?v=2','scoreboard-pdf.js?v=4','templates.js?v=2','export-ui.js?v=6'],tesseract:['vendor/tesseract.min.js']};
+const MODULES={reader:['digit-templates.js?v=2','layout.js?v=1','ocr.js?v=16','ocr-learning.js?v=1','ocr-batch.js?v=1','panel-editor.js?v=2'],export:['zip-make.js?v=1','scoreboard.js?v=6','killgraph.js?v=2','scoreboard-pdf.js?v=4','templates.js?v=2','export-ui.js?v=6'],tesseract:['vendor/tesseract.min.js']};
 const loadedModules={},loadedScripts=new Set();
 // A failed group can be retried: scripts that already ran are skipped, so only the missing ones are requested again.
 function loadModules(name){
@@ -472,7 +472,7 @@ async function finalize(auto=false){
     const count=await WarOCRLearning.store(records);if(count)message+=` · ${count} reviewed OCR examples saved in this browser`;
   }catch(e){console.warn(e);message+=' · OCR examples could not be saved in this browser';}
   // A tournament match goes back to the Tournament page, where the next step is waiting.
-  draft=null;clearImages();selected=m.id;page=m.stage?'war':'results';busy=false;render();
+  draft=null;clearImages();selected='__overall__';page=m.stage?'war':'results';busy=false;render();
   // Nobody checked an automatic save, so its result is one click away, and so is taking it back.
   toast(message,'success',auto?[{label:'Review',run:()=>{selected=m.id;go('results');}},{label:'Undo',run:()=>{selected=m.id;deleteMatch();}}]:[]);
 }

@@ -61,6 +61,30 @@ const server=http.createServer((req,res)=>{
     assert.equal(await page.locator('.page-actions').getByRole('button',{name:'Start a new tournament',exact:true}).count(),1);
     await page.evaluate(()=>warNew('A'));
     await page.getByText('All six matches are saved. Start a new tournament to continue.',{exact:true}).waitFor();
+    // Standings: the overall table is in front, every match is one tap away, and the points table is one tap to download.
+    assert.equal(await page.locator('.war-quick-tables [data-quick-table]').count(),2,'The Tournament page offers the overall table and the zip');
+    await page.getByRole('button',{name:'Standings',exact:true}).click();await page.locator('.match-chips').waitFor();
+    assert.equal(await page.locator('.match-chips button').count(),7,'Overall plus six matches');
+    assert.equal(await page.locator('.match-chips button.active strong').textContent(),'Overall','Overall is always in front');
+    assert.equal(await page.locator('#match-select').count(),0,'No dropdown to find a match');
+    await page.locator('.match-chips button').nth(3).click();
+    assert.equal(await page.locator('.match-chips button.active').count(),1);assert.notEqual(await page.locator('.match-chips button.active strong').textContent(),'Overall','One tap shows a single match');
+    await page.getByRole('button',{name:'Standings',exact:true}).click();
+    assert.equal(await page.locator('.match-chips button.active strong').textContent(),'Overall','Going back to Standings starts at Overall');
+    await page.locator('#export-results').click();await page.locator('#choose-original').waitFor();await page.evaluate(()=>closeModal());
+    await page.locator('[data-quick-table]').first().click();await page.locator('#poster-form').waitFor();
+    await page.evaluate(()=>closeModal());
+    await page.evaluate(()=>localStorage.setItem('ffk-export-last-labels-v1',JSON.stringify({week:'03',highlight:6})));
+    let [one]=await Promise.all([page.waitForEvent('download'),page.locator('[data-quick-table]').first().click()]);
+    assert.equal(one.suggestedFilename(),'00-overall-points-table.png','One tap downloads the overall table');
+    assert.equal(fs.readFileSync(await one.path()).subarray(1,4).toString(),'PNG','It is a real picture');
+    const [many]=await Promise.all([page.waitForEvent('download',{timeout:60000}),page.getByRole('button',{name:'All tables · zip'}).click()]);
+    assert.equal(many.suggestedFilename(),'points-tables.zip');
+    const zip=fs.readFileSync(await many.path()),end=zip.length-22;
+    assert.equal(zip.readUInt32LE(end),0x06054b50,'A valid zip');assert.equal(zip.readUInt16LE(end+10),7,'Overall plus six match tables in one zip');
+    const names=[];for(let at=zip.readUInt32LE(end+16),n=0;n<7;n++){const len=zip.readUInt16LE(at+28);names.push(zip.subarray(at+46,at+46+len).toString());at+=46+len;}
+    assert.equal(names[0],'00-overall-points-table.png');assert.match(names[6],/^06-.*-points-table\.png$/);
+    await page.getByRole('button',{name:'Tournament',exact:true}).click();
     // A set locked by the old format can still be reopened.
     remote.war.qualified={A:remote.war.groups.A.slice(0,6)};
     await page.getByRole('button',{name:'Refresh saved data',exact:true}).click();

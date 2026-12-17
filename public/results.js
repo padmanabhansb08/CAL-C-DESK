@@ -62,13 +62,19 @@
     const rows=match.rows.map(r=>({name:r.teamName,placement:r.placement})).sort((a,b)=>a.placement-b.placement);
     return `<div class="graph-heading"><div><span class="eyebrow">${esc(label)}</span><h2>Team finishing positions</h2><p>Actual match placement, independent of points. #1 is best; shorter bars mean a better finish.</p></div></div><div class="chart-scroll" id="export-graph">${WarGraphs.bars(rows,'placement','Match finishing positions. Number 1 is best.')}</div>`;
   }
+  // Points table picture in one tap (see runQuickPoster in export-ui.js): this view, the overall table, or every table in a zip.
+  root.quickPoster=async scope=>{try{await loadModules('export');await runQuickPoster(scope);}catch(e){toast('Could not make the points table: '+e.message,'error');}};
   root.results=function(){
     if(!state.matches.length)return header('The scoreboard','Standings')+'<div class="panel empty"><h2>No matches recorded</h2><p>Your verified match tables and player leaderboards will appear here.</p><button class="primary brand-main-action" onclick="go(\'upload\')">Add the first match</button></div>';
-    if(selected!=='__overall__'&&!state.matches.some(m=>m.id===selected))selected=state.matches.at(-1).id;
+    // The overall table is always the front page; each match is one tap away.
+    if(selected!=='__overall__'&&!state.matches.some(m=>m.id===selected))selected='__overall__';
     const match=resultMatch();if(!VIEWS.some(([v])=>v===tab))tab='teams';
     const overall=match.isOverall,rows=teamRows(match);
-    const actions=`<div class="actions"><button type="button" class="primary brand-main-action" id="export-results" onclick="exportResults()">${uiIcon('download',{size:'sm'})}<span>Export ${viewLabel(tab).toLowerCase()}</span></button></div>`;
-    const select=`<label>Match<select id="match-select"><option value="__overall__" ${overall?'selected':''}>Overall points table · ${state.matches.length} match${state.matches.length===1?'':'es'}</option>${state.matches.map(x=>`<option value="${esc(x.id)}" ${!overall&&match.id===x.id?'selected':''}>${esc(x.name)} · ${esc(x.map)}</option>`).join('')}</select></label>`;
+    // On the teams view the main button makes the points table picture in one tap; everything else is under "More exports".
+    const quick=tab==='teams';
+    const actions=`<div class="actions results-actions">${quick?`<button type="button" class="primary brand-main-action" data-quick-table onclick="quickPoster('view')">${uiIcon('download',{size:'sm'})}<span>${overall?'Download overall table':'Download this table'}</span></button>${state.matches.length>1?`<button type="button" data-quick-table onclick="quickPoster('all')">${uiIcon('download',{size:'sm'})}<span>All tables · zip</span></button>`:''}`:''}<button type="button" ${quick?'':'class="primary brand-main-action" '}id="export-results" onclick="exportResults()">${uiIcon('download',{size:'sm'})}<span>${quick?'More exports':'Export '+viewLabel(tab).toLowerCase()}</span></button></div>`;
+    const tidy=m=>String(m.name).replace(/^Set [ABC] · /i,'');
+    const chips=`<div class="match-chips no-print" role="group" aria-label="Show results for"><button type="button" class="${overall?'active':''}" aria-pressed="${overall}" onclick="selected='__overall__';render()"><strong>Overall</strong><small>${state.matches.length} match${state.matches.length===1?'':'es'}</small></button>${state.matches.map(x=>`<button type="button" class="${!overall&&match.id===x.id?'active':''}" aria-pressed="${!overall&&match.id===x.id}" title="${esc(x.name)}" onclick="selected='${esc(x.id)}';render()"><strong>${esc(tidy(x))}</strong><small>${esc(x.map)}</small></button>`).join('')}</div>`;
     const views=`<div class="tabs" role="group" aria-label="Result views">${VIEWS.map(([id,text])=>`<button type="button" class="${tab===id?'active':''}" aria-pressed="${tab===id}" onclick="tab='${id}';render()">${text}</button>`).join('')}</div>`;
     const context=overall?`Totals across all ${match.matchCount} saved matches, including practice and every set. Equal records share a rank.${match.provisional?' Totals are provisional: some teams have no verified result in one or more matches (shown as “missing”, never as zero).':''}`
       :`${esc(match.map)} · ${match.stage?'Set '+esc(match.stage):'Practice'} · ${new Date(match.created).toLocaleDateString('en-IN')}`;
@@ -78,7 +84,7 @@
     if(tab==='teams')body=`${podium(match,rows)}<section class="panel table-wrap">${teamTable(match,rows)}</section>${missingPanel}<p class="caption">Ranking: points → kills → ${overall?'wins':'Booyah'} → placement points.${overall?' Only teams that played are included.':''}</p>`;
     else if(tab==='players')body=`<section class="panel table-wrap">${playerTable(match)}</section><p class="caption">${overall?'Total kills across saved matches':'Kills in this match'}; registered players only. Substitutes still count in their team's kills and points.</p>`;
     else body=`<section class="panel graph-panel">${graphPanel(match)}</section>`;
-    return header(overall?'All saved matches':'Verified match results',overall?'Overall points table':esc(match.name),actions)+`<div class="results-toolbar no-print"><div class="form-grid no-print results-controls compact-results-controls">${select}<button type="button" class="manage-matches" onclick="openMatchManager()">Manage matches</button></div>${views}</div><p class="results-context">${context}</p>${body}`;
+    return header(overall?'All saved matches':'Verified match results',overall?'Overall points table':esc(match.name))+`${chips}${actions}<div class="results-toolbar no-print">${views}<button type="button" class="manage-matches" onclick="openMatchManager()">Manage matches</button></div><p class="results-context">${context}</p>${body}`;
   };
 
   function csv(records,name){

@@ -363,3 +363,22 @@ dialog button { border-radius: var(--r-sm) !important; }
 .backup-restore summary { cursor: pointer; color: var(--c-text-2); min-height: 40px; }
 .mobile-account > summary::before { content: none !important; display: none !important; }
 .war-intake[hidden] { display: none !important; }
+
+/* Standings: overall first, every match one tap away. */
+.match-chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 10px; margin: 0 0 6px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+.match-chips button { flex: 0 0 auto; display: grid; gap: 1px; min-width: 92px; min-height: 52px; padding: 8px 14px; text-align: left; border-radius: 12px; border: 1px solid var(--c-line); background: var(--c-surface); color: var(--c-text-2); cursor: pointer; }
+.match-chips button strong { font-size: 15px; color: inherit; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.match-chips button small { font-size: 12px; opacity: 0.75; }
+.match-chips button.active { background: var(--c-red); border-color: var(--c-red); color: #fff; }
+.match-chips button.active small { opacity: 0.9; }
+.results-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; }
+.results-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.war-quick-tables { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.war-quick-tables svg { width: 18px; height: 18px; }
+@media (max-width: 760px) {
+  .results-actions > button, .war-quick-tables > button { flex: 1 1 calc(50% - 8px); min-height: 48px; }
+  .results-actions > button:first-child, .war-quick-tables > button:first-child { flex-basis: 100%; }
+  .match-chips button { min-width: 84px; }
+}
+
+.results-actions { margin: 0 0 12px; }

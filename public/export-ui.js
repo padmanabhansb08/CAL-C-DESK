@@ -1,9 +1,9 @@
 /* Exports. "Export" always means the view on screen (teams, players or a graph) as PNG, PDF or CSV.
    Scoreboard artwork is a separate, clearly named option for team standings. */
-const LABELS_KEY='ffk-export-labels-v1';
+const LABELS_KEY='ffk-export-labels-v1',LAST_LABELS_KEY='ffk-export-last-labels-v1';
 function savedLabels(match){try{return JSON.parse(localStorage.getItem(LABELS_KEY)||'{}')[match.id]||match.posterOptions||{};}catch{return match.posterOptions||{};}}
 // Saved per match in this browser, whichever download button is used.
-function rememberLabels(match,labels){try{const all=JSON.parse(localStorage.getItem(LABELS_KEY)||'{}');all[match.id]=labels;localStorage.setItem(LABELS_KEY,JSON.stringify(all));}catch{}}
+function rememberLabels(match,labels){try{const all=JSON.parse(localStorage.getItem(LABELS_KEY)||'{}');all[match.id]=labels;localStorage.setItem(LABELS_KEY,JSON.stringify(all));localStorage.setItem(LAST_LABELS_KEY,JSON.stringify({week:labels.week,highlight:labels.highlight}));}catch{}}
 function posterRows(match){return teamRowsFor(match).slice(0,12).map(r=>{const s=score(r);return {name:r.teamName,place:s.placement,kills:s.kills,total:s.total,wins:match.isOverall?r.wins:r.placement===1?1:0,matches:match.isOverall?r.matches:undefined,rank:r.rank};});}
 function teamRowsFor(match){return window.resultTeamRows?resultTeamRows(match):rankedRows(match);}
 function downloadBlob(blob,name){const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}
@@ -22,6 +22,38 @@ function openPoster(){
   $('#poster-form').oninput=updatePoster;$('#poster-form').onsubmit=e=>e.preventDefault();
   const download=format=>{downloadCanvas($('#poster-canvas'),fileStem(m)+'-scoreboard',format);rememberLabels(m,{...posterOptions(),isoDate:$('#poster-form').date.value});};
   $('#poster-download').onclick=()=>download('png');$('#poster-pdf').onclick=()=>download('pdf');updatePoster();
+}
+// ---- Quick points table: one tap, no form. The week and highlight come from the last time the form was used;
+// the date and match number come from the match itself. The first time, the form opens so the week can be set.
+const IST_DAY=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'});
+function lastLabels(){try{return JSON.parse(localStorage.getItem(LAST_LABELS_KEY)||'null');}catch{return null;}}
+function quickLabels(match){
+  const saved=savedLabels(match),last=lastLabels(),week=saved.week??last?.week;if(week==null)return null;
+  const iso=saved.isoDate||IST_DAY.format(new Date(match.created));
+  return {date:iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(2,4),week,match:saved.match||(match.isOverall?'ALL':String(state.matches.indexOf(match)+1).padStart(2,'0')),highlight:Number(saved.highlight??last?.highlight??6)};
+}
+async function posterBlobFor(match,labels){
+  const canvas=document.createElement('canvas'),options={...labels};
+  if(match.isOverall)options.note=(match.rows.length>12?'TOP 12 OF '+match.rows.length+' TEAMS / ':'')+'OVERALL / '+match.matchCount+' MATCHES / INCLUDES HOST ADJUSTMENTS';
+  await WarScoreboard.render(canvas,posterRows(match),options);
+  return new Promise((ok,no)=>canvas.toBlob(blob=>blob?ok(blob):no(Error('the picture could not be made')),'image/png'));
+}
+async function runQuickPoster(scope){
+  const overall=WarOverall.aggregate(state),targets=scope==='all'?[overall,...state.matches]:scope==='overall'?[overall]:[resultMatch()];
+  if(!targets[0])return;
+  if(targets.some(t=>!quickLabels(t))){toast('Set the week label once. The next tables use it.');return openPoster();}
+  const buttons=[...document.querySelectorAll('[data-quick-table]')];buttons.forEach(b=>b.disabled=true);
+  try{
+    const files=[];
+    for(let i=0;i<targets.length;i++){
+      const match=targets[i];if(targets.length>1)toast('Making table '+(i+1)+' of '+targets.length+'…');
+      files.push({name:(match.isOverall?'00-overall':String(state.matches.indexOf(match)+1).padStart(2,'0')+'-'+fileStem(match))+'-points-table.png',blob:await posterBlobFor(match,quickLabels(match))});
+    }
+    if(files.length===1)downloadBlob(files[0].blob,files[0].name);
+    else downloadBlob(await WarZipMake.makeZip(files),'points-tables.zip');
+    toast(files.length===1?'Points table downloaded':files.length+' points tables downloaded in one zip','success');
+  }catch(e){toast('Could not make the points table: '+e.message,'error');}
+  finally{buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});}
 }
 // Kill graph artwork. Its matches: this match, a set on one day (the poster's "SET B · DAY 2"), a whole set, or all.
 const KILL_LABELS_KEY='ffk-killgraph-labels-v1';

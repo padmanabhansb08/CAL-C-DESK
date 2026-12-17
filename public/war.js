@@ -97,7 +97,8 @@
     const rows=standingsRows(),matches=WarTournament.matches(withWar(),SET),loose=state.matches.filter(m=>!m.stage);
     const assign=loose.length&&!p.locked&&p.played<p.target?`<section class="war-section" id="loose-matches" aria-labelledby="loose-title"><div class="section-head"><h2 id="loose-title">Not counted</h2><p>Count them in the standings if they belong here</p></div>${loose.map(assignRow).join('')}</section>`:'';
     return `${winner(rows,p)}<section class="war-section" aria-labelledby="standings-title">
-      <div class="section-head"><h2 id="standings-title">Standings</h2><p>Ranked by points, kills, wins, placement</p></div>
+      <div class="section-head"><h2 id="standings-title">Overall standings</h2><p>Ranked by points, kills, wins, placement</p></div>
+      ${matches.length?`<div class="war-quick-tables"><button type="button" class="primary" data-quick-table onclick="quickPoster('overall')">${SVG('M12 3v12m0 0-4-4m4 4 4-4M5 21h14')}<span>Download overall table</span></button>${matches.length>1?`<button type="button" data-quick-table onclick="quickPoster('all')"><span>All tables · zip</span></button>`:''}<button type="button" onclick="selected='__overall__';go('results')">Open standings</button></div>`:''}
       <p class="war-progress-label">${p.played} of ${p.target} matches played</p><div class="war-progress" role="progressbar" aria-label="Matches played" aria-valuemin="0" aria-valuemax="${p.target}" aria-valuenow="${p.played}"><span style="width:${Math.min(100,p.played/p.target*100)}%"></span></div>
       ${standingsTable(rows)}
     </section>
