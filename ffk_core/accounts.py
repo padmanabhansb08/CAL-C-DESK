@@ -347,6 +347,16 @@ def delete_account(main_db, owner):
     return removed
 
 
+def session_delete_all(main_db, owner):
+    """Sign this account out on every device. Returns how many sign-ins were ended."""
+    if not OWNER.match(owner):
+        raise ValueError('Unknown account')
+    _, count = _sessions(main_db, 'DELETE FROM account_sessions WHERE owner=?', (owner,))
+    for hashed in [key for key, (row, _) in list(_found.items()) if row[0] == owner]:
+        _found.pop(hashed, None)
+    return count
+
+
 def session_delete(main_db, token):
     _sessions(main_db, 'DELETE FROM account_sessions WHERE token_hash=?', (policy.hash_token(token),))
     _found.pop(policy.hash_token(token), None)

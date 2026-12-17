@@ -219,15 +219,14 @@ const SOCIAL_ICON={instagram:'M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1
 const socialLinks=()=>WarBrand.current.socials.length?`<div class="channel-socials">${WarBrand.current.socials.map(([k,href,label])=>`<a href="${href}" target="_blank" rel="noopener noreferrer" aria-label="FFK Prasanth on ${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SOCIAL_ICON[k]}"/></svg></a>`).join('')}</div>`:'';
 let renderedPage=null;
 function render(){
-  const title=page==='upload'?'Add results':(NAV.find(([id])=>id===page)||[0,'Workspace'])[1],signout=`<button type="button" class="signout" onclick="logout()">${uiIcon('logout',{size:'sm'})}<span>Sign out</span></button>`;
+  const title=page==='upload'?'Add results':page==='account'?'Account':(NAV.find(([id])=>id===page)||[0,'Workspace'])[1],signout=`<button type="button" class="signout" onclick="logout()">${uiIcon('logout',{size:'sm'})}<span>Sign out</span></button>`;
   $('#app').innerHTML=`<div class="shell channel-shell comfort-shell" data-page="${page}"><aside class="sidebar"><div class="brand channel-brand"><img class="channel-profile" src="${WarBrand.current.avatar}" alt="" width="44" height="44"><span class="channel-wordmark">${WarBrand.current.wordmark}<small>${WarBrand.current.sub}</small></span></div>
     <nav class="nav" aria-label="Main">${NAV.map(([id,label,icon])=>`<button type="button" class="${page===id?'active':''}" onclick="${id==='upload'?'navAddResults()':id==='results'?`selected='__overall__';go('results')`:`go('${id}')`}"${page===id?' aria-current="page"':''}><span class="nav-icon">${uiIcon(icon,{size:'md'})}</span><span class="comfort-nav-label">${label}</span></button>`).join('')}</nav>
     <p class="sidebar-group">Tools</p><button type="button" class="host-access-button" onclick="openHostAccess()">${uiIcon('manage_accounts',{size:'md'})}<span>Share & stream</span></button>
     <button type="button" class="host-access-button" onclick="openBackup()">${uiIcon('download',{size:'md'})}<span>Backup</span></button>
-    ${window.accountMode?`<button type="button" class="host-access-button" onclick="openAccount()">${uiIcon('manage_accounts',{size:'md'})}<span>Account</span></button>`:''}
-    <div class="sidebar-footer">${socialLinks()}${signout}</div></aside>
+    <div class="sidebar-footer">${accountChip()}${socialLinks()}${signout}</div></aside>
     <main class="main"><header class="topbar"><span class="comfort-top-title"><span>${WarBrand.current.top}</span><strong>${title}</strong></span><div class="topbar-right"><button type="button" class="sync-button" onclick="refreshWorkspace(true)" aria-label="Refresh saved data" title="Refresh saved data"><span id="sync-status">Up to date</span> ↻</button><details class="mobile-account"><summary aria-label="Channel and account menu">•••</summary><div class="mobile-account-panel"><button type="button" class="mobile-host-btn" onclick="this.closest('details').open=false;refreshWorkspace(true)">${uiIcon('refresh',{size:'sm'})}<span>Refresh</span></button><button type="button" class="mobile-host-btn" onclick="this.closest('details').open=false;openHostAccess()">${uiIcon('manage_accounts',{size:'sm'})}<span>Share & stream</span></button><button type="button" class="mobile-host-btn" onclick="this.closest('details').open=false;openBackup()">${uiIcon('download',{size:'sm'})}<span>Backup</span></button>${window.accountMode?`<button type="button" class="mobile-host-btn" onclick="this.closest('details').open=false;openAccount()">${uiIcon('manage_accounts',{size:'sm'})}<span>Account</span></button>`:''}${socialLinks()}${signout}</div></details></div></header>
-    <div class="content">${backupWarning()}${page==='war'?renderWar():page==='roster'?roster():page==='upload'?(readerReady?intake():'<div class="panel empty" role="status"><p>Loading the screenshot tools…</p></div>'):page==='wheel'?wheelPage():results()}</div></main></div>`;
+    <div class="content">${backupWarning()}${page==='war'?renderWar():page==='roster'?roster():page==='upload'?(readerReady?intake():'<div class="panel empty" role="status"><p>Loading the screenshot tools…</p></div>'):page==='wheel'?wheelPage():page==='account'?renderAccountPage():results()}</div></main></div>`;
   if(page==='upload'&&!readerReady){loadReaderPage();return;}
   if(page==='wheel'){bindWheel();if(renderedPage!==page){window.scrollTo({top:0,behavior:'instant'});const h=document.querySelector('.content h1');if(h){h.tabIndex=-1;h.focus({preventScroll:true});}}renderedPage=page;return;}
   bind();
@@ -285,6 +284,12 @@ function bindWheel(){
   $('#wheel-copy').onclick=async()=>{try{const url=await link();try{await navigator.clipboard.writeText(url);toast('Broadcast link copied. Add it to OBS as a 1920 × 1080 Browser Source.');}catch{note.textContent=url;}}catch(e){toast(e.message,'error');}};
 }
 
+// Who is signed in, at the foot of the sidebar: one tap opens the Account page (profile, plan, security).
+function accountChip(){
+  if(!window.accountMode)return '';
+  const name=window.accountName?.()||'',shown=name||window.accountEmail||'Account',letter=shown.trim().charAt(0).toUpperCase()||'?';
+  return `<button type="button" class="account-chip${page==='account'?' active':''}" onclick="openAccount()" aria-label="Account and plan"><span class="account-avatar" aria-hidden="true">${esc(letter)}</span><span class="account-chip-text"><strong>${esc(shown)}</strong><small>${esc(window.accountPlanName||'Account & plan')}</small></span></button>`;
+}
 function header(kicker,title,action=''){return `<div class="eyebrow">${kicker}</div><div class="heading"><h1>${title}</h1>${action}</div>`;}
 
 function roster(){

@@ -16,7 +16,8 @@ html{background:#0b0d12}body{margin:0;background:#0b0d12}
 </style>
 <script>
 /* Ask the server who is signed in, and for the workspace, right now, while the scripts are still downloading. */
-window.earlyApi={session:fetch('/api/session').then(function(r){return r.json()}).catch(function(){return null}),state:fetch('/api/state').then(function(r){return r.ok?r.json():null}).catch(function(){return null})};
+var earlySession=fetch('/api/session').then(function(r){return r.json()}).catch(function(){return null});
+window.earlyApi={session:earlySession,state:earlySession.then(function(s){return s&&s.authenticated?fetch('/api/state').then(function(r){return r.ok?r.json():null}):null}).catch(function(){return null})};
 </script>
 <link rel="stylesheet" href="fonts.css?v=1">
 <link rel="stylesheet" href="app.css?v=11">
@@ -34,6 +35,7 @@ window.earlyApi={session:fetch('/api/session').then(function(r){return r.json()}
 <script src="results.js?v=1" defer></script>
 <script src="tournament.js?v=7" defer></script>
 <script src="war.js?v=8" defer></script>
+<script src="profile.js?v=1" defer></script>
 <script src="boot.js?v=1" defer></script>
 </head>
 <body>

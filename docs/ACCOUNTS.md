@@ -49,3 +49,13 @@ as files on the server and need a persistent disk.
 ## Two designs
 
 Everyone sees the general War Desk design. The FFK Prasanth design (artwork, colours, links, exports, stream screens) appears only for the owner account, recognised by its confirmed email. To give another address the FFK design, set `FFK_OWNER_SHA256` to the SHA-256 of that email in lower case. Without accounts (password mode), set `BRAND=ffk`.
+
+## Profile, plans and subscriptions
+
+The Account page (sidebar chip, or "Account" in the phone menu) has Profile, Plan & billing, Usage, Security and Data & privacy.
+
+- Plans, prices and limits are edited in one place: `ffk_core/plans.py`. The prices there are placeholders.
+- Every account is on Free in "early access": nothing is blocked. Set `ENFORCE_LIMITS = True` in `plans.py`, and apply `plans.usage()` wherever a limit should stop something, when paid plans go live.
+- Payments are not connected. `ffk_core/billing.py` is the single place to plug a provider in (checkout, billing portal, webhook). Until `billing.ready()` is true, "Choose Pro" only saves the choice (`plan_interest` in the account's settings) and nobody is charged.
+- The subscription record (`subscription` setting) is written only by billing; the owner's FFK account shows as Studio, complimentary.
+- API: `GET /api/account`, `POST /api/account/profile | subscribe | billing-portal | signout-all`.

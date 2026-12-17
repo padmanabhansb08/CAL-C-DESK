@@ -158,6 +158,33 @@ def run(database_url):
             assert google.call('/api/session')[1]['email'] == BEN
             assert Client(port).call('/auth/callback?code=good-code')[1]['location'].startswith('/#auth_error=')
 
+            # Profile, plan and usage: signed-in only, per account, and nothing is charged.
+            for path, body in (('/api/account', None), ('/api/account/profile', {'name': 'X'}), ('/api/account/subscribe', {'plan': 'pro', 'interval': 'month'}),
+                               ('/api/account/billing-portal', {}), ('/api/account/signout-all', {})):
+                assert Client(port).call(path, body)[0] == 401, path
+            status, info = ben.call('/api/account')
+            assert status == 200 and info['email'] == BEN and info['subscription'] == {'plan': 'free', 'status': 'early_access', 'interval': None, 'currentPeriodEnd': None, 'cancelAtPeriodEnd': False}, info
+            assert [p['id'] for p in info['plans']] == ['free', 'pro', 'studio'] and info['billingReady'] is False and info['interest'] is None
+            assert info['usage']['matchesThisMonth'] == 0 and info['usage']['enforced'] is False
+            assert asha.call('/api/account')[1]['subscription']['status'] == 'complimentary', 'the owner account is not billed'
+            assert ben.call('/api/account/profile', {'name': '  Ben\x00  Cole\n'})[1]['name'] == 'Ben Cole', 'one clean line'
+            assert ben.call('/api/account/profile', {'name': 5})[0] == 400
+            assert ben.call('/api/account')[1]['name'] == 'Ben Cole' and asha.call('/api/account')[1]['name'] == '', 'names are per account'
+            assert ben.call('/api/account/subscribe', {'plan': 'free', 'interval': 'month'})[0] == 400
+            assert ben.call('/api/account/subscribe', {'plan': 'gold', 'interval': 'month'})[0] == 400
+            assert ben.call('/api/account/subscribe', {'plan': 'pro', 'interval': 'week'})[0] == 400
+            status, asked = ben.call('/api/account/subscribe', {'plan': 'pro', 'interval': 'year'})
+            assert status == 200 and asked['interest'] is True and 'url' not in asked, asked
+            after = ben.call('/api/account')[1]
+            assert after['interest']['plan'] == 'pro' and after['interest']['interval'] == 'year' and after['subscription']['plan'] == 'free', 'asking is not buying'
+            assert asha.call('/api/account')[1]['interest'] is None
+            assert ben.call('/api/account/billing-portal', {})[0] == 503, 'no billing portal before payments exist'
+            other = Client(port)
+            assert other.call('/api/account/signin', {'email': BEN, 'password': 'correct-horse-battery'})[0] == 200
+            assert other.call('/api/account/signout-all', {})[0] == 200
+            assert other.call('/api/state')[0] == 401 and ben.call('/api/state')[0] == 401 and google.call('/api/state')[0] == 401, 'every device is signed out'
+            assert asha.call('/api/state')[0] == 200, 'other accounts stay signed in'
+            assert ben.call('/api/account/signin', {'email': BEN, 'password': 'correct-horse-battery'})[0] == 200
             assert Client(port).call('/api/account/delete', {'email': BEN})[0] == 401
             assert ben.call('/api/account/delete', {'email': ASHA})[0] == 400, 'the typed email must be their own'
             assert ben.call('/api/state')[1]['teams'], 'a refused delete erases nothing'

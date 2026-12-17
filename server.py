@@ -6,7 +6,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 import local_ocr
 import default_rosters
-from ffk_core import accounts, brand, policy, backup, logs, static_files, validate, weekly
+from ffk_core import accounts, billing, brand, plans, policy, backup, logs, static_files, validate, weekly
 from ffk_core.scan_gate import ScanGate, Busy, TimedOut, warm_reader
 
 ROOT = Path(__file__).parent
@@ -338,6 +338,55 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(400, {'error': str(error)})
         return self.reply(404, {'error': 'Not found'})
 
+    def account_info(self):
+        """Everything the Account page shows: profile, plan, plan list, usage."""
+        if not self.authorized():
+            return self.reply(401, {'error': 'Please sign in.'})
+        profile = json.loads(get('profile') or '{}')
+        subscription = plans.subscription(json.loads(get('subscription') or 'null'), brand.for_email(self.email) == 'ffk')
+        state = json.loads(get('state') or '{"teams":[],"matches":[]}')
+        interest = json.loads(get('plan_interest') or 'null')
+        return self.reply(200, {'email': self.email, 'name': profile.get('name', ''), 'subscription': subscription,
+                                'plans': plans.catalog(), 'currency': plans.CURRENCY, 'usage': plans.usage(state),
+                                'billingReady': billing.ready(), 'interest': interest})
+
+    def account_settings(self, data):
+        """Signed-in account actions: display name, choosing a plan, billing portal, signing out everywhere."""
+        if not self.authorized():
+            return self.reply(401, {'error': 'Please sign in.'})
+        action = self.path.rsplit('/', 1)[-1]
+        if action == 'profile':
+            name = plans.clean_name(data.get('name', ''))
+            if name is None:
+                return self.reply(400, {'error': 'Invalid request'})
+            put('profile', json.dumps({'name': name}))
+            return self.reply(200, {'ok': True, 'name': name})
+        if action == 'subscribe':
+            plan, interval = data.get('plan'), data.get('interval')
+            if plan not in plans.BY_ID or plan == 'free' or interval not in plans.INTERVALS:
+                return self.reply(400, {'error': 'Choose a plan and a billing period.'})
+            if billing.ready():
+                try:
+                    return self.reply(200, {'url': billing.checkout(account.owner, self.email, plan, interval, self.public_url() + '/')})
+                except billing.NotConfigured as error:
+                    return self.reply(503, {'error': str(error)})
+            # No payments yet: remember who wants what, so nobody is charged and nobody is lost.
+            put('plan_interest', json.dumps({'plan': plan, 'interval': interval, 'at': time.time()}))
+            return self.reply(200, {'interest': True, 'message': 'Saved. Nothing is charged: you will be asked to confirm when payments open.'})
+        if action == 'billing-portal':
+            if not billing.ready():
+                return self.reply(503, {'error': 'Billing opens when payments are switched on.'})
+            try:
+                return self.reply(200, {'url': billing.portal(account.owner, self.public_url() + '/')})
+            except billing.NotConfigured as error:
+                return self.reply(503, {'error': str(error)})
+        if action == 'signout-all':
+            count = accounts.session_delete_all(DB, account.owner)
+            self._renewed_cookie = None
+            log.info('signed out everywhere id=%s sessions=%s', account.owner, count)
+            return self.reply(200, {'ok': True}, policy.session_cookie('', self.headers, 0))
+        return self.reply(404, {'error': 'Not found'})
+
     def delete_account(self, data):
         if not self.authorized():
             return self.reply(401, {'error': 'Please sign in.'})
@@ -412,6 +461,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(401, {'error': 'Open a current host link from your organizer.'})
             spin = json.loads(get('map_spin') or 'null')
             return self.reply(200, {'maps': WHEEL_MAPS, 'spin': spin, 'now': time.time(), 'brand': current_brand()})
+        if self.path == '/api/account' and accounts.enabled():
+            return self.account_info()
         if self.path == '/api/session' and accounts.enabled():
             signed_in = self.authorized()
             design = brand.for_email(self.email) if signed_in else 'general'
@@ -524,6 +575,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(400, {'error': 'Invalid request'})
         if accounts.enabled() and self.path == '/api/account/delete':
             return self.delete_account(data)
+        if accounts.enabled() and self.path in ('/api/account/profile', '/api/account/subscribe', '/api/account/billing-portal', '/api/account/signout-all'):
+            return self.account_settings(data)
         if accounts.enabled() and self.path.startswith('/api/account/'):
             return self.account_post(data)
         if self.path == '/api/login':
