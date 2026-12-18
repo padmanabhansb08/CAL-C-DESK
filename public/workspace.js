@@ -165,7 +165,7 @@
       <span class="desk-status desk-status-${s}">${ICON[s]}<span>${LABEL[s]}</span></span>
       ${open?`<label class="desk-team"><span class="sr-only">Team that finished #${r.placement}</span><select data-team="${i}"><option value="">Pick the team…</option>${teamOptions}</select></label>`:`<strong class="desk-team-name">${r.noResult?'No result submitted':esc(team?.name||'No team')}</strong>`}
       ${r.noResult?'':`<span class="desk-sum"><span><b>${sum.kills??'–'}</b> kills</span><span><b>${sum.points??'–'}</b> pts</span></span>`}
-      ${s==='confirmed'?`<button type="button" class="desk-edit" data-edit="${i}" aria-label="Change placement ${r.placement}">Change</button>`:`<button type="button" class="desk-confirm${s==='ready'?' is-ready':''}" data-confirm="${i}" aria-label="Confirm placement ${r.placement}">Confirm</button><button type="button" class="desk-noresult" data-noresult="${i}" aria-label="No team at placement ${r.placement}">No team here</button>`}
+      ${s==='confirmed'?`<button type="button" class="desk-edit" data-edit="${i}" aria-label="Change placement ${r.placement}">Change</button>`:`<span class="desk-actions"><button type="button" class="desk-confirm${s==='ready'?' is-ready':''}" data-confirm="${i}" aria-label="Confirm placement ${r.placement}">Confirm</button><button type="button" class="desk-noresult" data-noresult="${i}" aria-label="No team at placement ${r.placement}">No team here</button></span>`}
     </div>${s==='check'?`<p class="desk-why">${problems(r).map(esc).join(' · ')}</p>`:''}`;
   }
   function deskRow(r,i){

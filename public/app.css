@@ -148,6 +148,11 @@ body {
   max-width: 100%;
   overflow-x: hidden;
 }
+/* "hidden" on both makes the body a scroll box of its own, which breaks every sticky bar (the sidebar scrolled away
+   with the page). "clip" cuts sideways overflow without creating a scroll box. */
+body {
+  overflow-x: clip;
+}
 body {
   margin: 0;
   background: var(--bg);

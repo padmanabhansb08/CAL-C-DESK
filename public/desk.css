@@ -445,3 +445,55 @@ dialog button { border-radius: var(--r-sm) !important; }
   .plan-tagline { min-height: 0; }
 }
 .shell.comfort-shell .account-page .account-who h1 { font-family: var(--body, "DM Sans", sans-serif) !important; font-weight: 700; text-transform: none !important; letter-spacing: 0 !important; font-size: clamp(20px, 3.4vw, 26px) !important; }
+
+/* ---- Layout fixes found in the UI audit ---- */
+/* Standings used 28px side padding while every other page uses 44px, so its content sat 16px off. */
+.channel-shell[data-page="results"] .content { padding-left: 44px; padding-right: 44px; }
+@media (max-width: 760px) { .channel-shell[data-page="results"] .content { padding-left: 13px; padding-right: 13px; } }
+/* Account page: let its grid shrink to the screen (the tab row scrolls inside it) instead of pushing the page sideways. */
+.account-page { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.account-page > *, .account-body > * { min-width: 0; }
+.account-head { flex-wrap: nowrap; }
+/* Phone menu button: a real tap target. */
+.mobile-account > summary { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+/* Share & stream: Copy button and Open link on one tidy left-aligned row, link readable on the dark card. */
+.share-link .actions { justify-content: flex-start; align-items: center; gap: 14px; }
+.share-link .actions a { color: var(--c-red-text); text-decoration: underline; min-height: 44px; display: inline-flex; align-items: center; }
+/* Legal links and checkboxes: bigger touch area. */
+.account-legal a, .login-legal a, .account-legal a { display: inline-block; padding: 10px 4px; }
+
+/* Review rows: Confirm and "No team here" travel together in the last column instead of dropping to a line of their own. */
+.desk-row-head .desk-actions { grid-area: action; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+@media (max-width: 760px) { .desk-row-head .desk-actions { justify-self: end; } }
+/* Team names wrap instead of being cut with "..." */
+.shell.comfort-shell .team-row h2 { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: anywhere; line-height: 1.2; }
+/* Tournament matches list: name on the left, map and date together, View on the right, on every width. */
+.war-matches button { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name view" "meta view"; align-items: center; column-gap: 12px; row-gap: 2px; text-align: left; }
+.war-matches button strong { grid-area: name; min-width: 0; overflow-wrap: anywhere; }
+.war-matches button span:not(.war-match-open) { grid-area: meta; text-align: left; justify-self: start; }
+.war-matches .war-match-open { grid-area: view; justify-self: end; }
+/* Export window: no harsh white ring on the Close button when it opens by itself. */
+dialog .panel-head button:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+/* Register-team and other long forms on a phone: Save and Cancel stay in reach at the bottom of the window. */
+@media (max-width: 760px) {
+  dialog form > .actions:last-of-type, dialog form > .actions:last-child { position: sticky; bottom: 0; z-index: 2; margin: 0 -2px; padding: 12px 2px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--c-surface, #14161d); border-top: 1px solid var(--c-line); }
+}
+/* Charts on a phone scroll sideways: say so, so bars running off the edge do not look broken. */
+@media (max-width: 760px) {
+  .chart-scroll::before { content: "Swipe sideways to see the whole chart \2194"; display: block; padding: 0 2px 8px; font-size: 12px; color: var(--c-text-3); }
+  label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  input[type="checkbox"] { width: 22px; height: 22px; }
+}
+#account-show, .login input[type="checkbox"] { width: 22px !important; height: 22px !important; }
+/* Review screen on a phone: the bottom Save bar is one compact row of buttons instead of a quarter of the screen. */
+@media (max-width: 760px) {
+  .save-bar.desk-save { padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important; gap: 8px !important; }
+  .save-bar.desk-save .caption { display: none; }
+  .save-bar.desk-save .actions { display: flex !important; flex-direction: row !important; gap: 8px; width: 100%; margin: 0; }
+  .save-bar.desk-save .actions button { flex: 1 1 0; min-height: 44px; }
+  .save-bar.desk-save .actions button.primary { flex: 2 1 0; }
+}
+@media (max-width: 760px) {
+  .save-bar.desk-save .actions { display: grid !important; grid-template-columns: 1fr 2fr; }
+  .save-bar.desk-save .actions button { width: auto !important; min-width: 0; padding-inline: 8px; }
+}
