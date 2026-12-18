@@ -777,7 +777,10 @@ function confirmAction({title,message,accept='Continue',cancel='Cancel'}){
 
 // Backup: the whole tournament (teams, matches, sets, the drawn final map) as one file kept off the server.
 let storageTemporary=false;
-function backupWarning(){return storageTemporary?`<div class="storage-warning" role="alert">${uiIcon('download',{size:'md'})}<p><strong>This server's storage is temporary.</strong> A redeploy or restart will erase the tournament. Add a volume mounted at <code>/data</code> in your hosting settings (on Railway: the service → Volumes → New volume, mount path <code>/data</code>), and download a backup after every match until then.</p><button type="button" onclick="openBackup()">Backup</button></div>`:'';}
+function backupWarning(){
+  // A customer is told what it means for them; the hosting steps are for whoever runs the server (no customer accounts).
+  if(storageTemporary&&window.accountMode)return `<div class="storage-warning" role="alert">${uiIcon('download',{size:'md'})}<p><strong>Your tournament is not saved permanently yet.</strong> It could be lost when the service updates. Download a backup after each match to be safe.</p><button type="button" onclick="openBackup()">Backup</button></div>`;
+  return storageTemporary?`<div class="storage-warning" role="alert">${uiIcon('download',{size:'md'})}<p><strong>This server's storage is temporary.</strong> A redeploy or restart will erase the tournament. Add a volume mounted at <code>/data</code> in your hosting settings (on Railway: the service → Volumes → New volume, mount path <code>/data</code>), and download a backup after every match until then.</p><button type="button" onclick="openBackup()">Backup</button></div>`:'';}
 function openBackup(){
   const automatic=window.accountMode&&!storageTemporary;
   modal(`<h2>Backup</h2><p>${automatic?'Your tournament is saved to your account as you go. Download a copy if you want your own file of it.':'Download your teams and results as one file and keep it on your phone or computer.'}</p>${storageTemporary?'<p class="caption storage-warning-text">This server\'s storage is temporary, so download a copy after each match.</p>':''}<div class="actions"><button type="button" class="primary" id="backup-download">${uiIcon('download',{size:'sm'})} <span>Download a copy</span></button></div>

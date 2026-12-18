@@ -548,7 +548,8 @@ class Handler(SimpleHTTPRequestHandler):
         age = backup.latest_backup_age(DB)
         self.reply(200, {'status': 'ok' if database == 'ok' else 'degraded', 'database': database, 'screenshotReader': scanner() is not None,
                          'lastBackupSecondsAgo': None if age is None else int(age),
-                         'persistentStorage': storage_persistent()})
+                         # Customer accounts kept in Postgres are on a database outside this server, so they survive a redeploy.
+                         'persistentStorage': bool(accounts.enabled() and accounts.postgres_url()) or storage_persistent()})
 
     def handle_post(self):
         account.owner = None
