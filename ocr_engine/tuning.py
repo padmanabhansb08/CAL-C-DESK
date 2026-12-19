@@ -1,6 +1,6 @@
 """Speed/accuracy switches for the reader, read from the environment once per process.
 
-The defaults (cascade digit reads, no angle classifier, tiny detector) were measured on the labelled screenshots: same
+The defaults (page-trust digit reads, no angle classifier, tiny detector) were measured on the labelled screenshots: same
 readings as the old full mode on original and half-size copies, about 16% faster, more panels auto-approved. A faster
 setting is only worth turning on after tools/bench_scan.py shows, on the labelled screenshots, that it is as
 accurate as the default.
@@ -15,9 +15,12 @@ OCR_THREADS      unset (default): this reader's share of the CPUs the server can
                  can run make every step wait for the slowest one).
 OCR_DIGIT_MODE   full: every kill count is read three independent ways (page line, label
                  re-read, isolated-digit re-read) before it can be settled.
-                 cascade (default): stop after the page line and the label re-read when those two agree strongly.
-                 page-trust: accept the page-line reading alone when its confidence is at least
-                 OCR_PAGE_TRUST (default 0.99); otherwise fall back to the full set of reads.
+                 cascade: stop after the page line and the label re-read when those two agree strongly.
+                 page-trust (default): accept the page-line reading alone when its confidence is at least
+                 OCR_PAGE_TRUST (default 0.99); otherwise fall back to the full set of reads. Measured on
+                 2026-12-19 with tools/bench_scan.py --compare: the same readings as cascade on the original,
+                 half-size, upscaled, jpeg-q30, blur and browser-shrunk screenshots (0 changed), about 15% less
+                 digit time.
 OCR_DET_MODEL    tiny (default) or small: the full-page text detector. tiny halved detection time with the
                  same teams and kill counts on the labelled screenshots (original and half-size).
 OCR_REC_MODEL    small (default) or tiny: the text recogniser (page lines and digit re-reads).
@@ -81,9 +84,9 @@ WORKERS = max(1, min(6, int(_workers))) if _workers.isdigit() else _auto_workers
 # 0 = leave ONNX Runtime's own choice; unset = this reader's share of the CPUs we can really use, at most MAX_AUTO_THREADS.
 _threads = os.environ.get('OCR_THREADS', '').strip().lower()
 THREADS = 0 if _threads in ('0', 'default') else int(_threads) if _threads.isdigit() else min(MAX_AUTO_THREADS, max(1, usable_cpus() // WORKERS))
-DIGIT_MODE = os.environ.get('OCR_DIGIT_MODE', 'cascade').strip().lower()
+DIGIT_MODE = os.environ.get('OCR_DIGIT_MODE', 'page-trust').strip().lower()
 if DIGIT_MODE not in ('full', 'cascade', 'page-trust'):
-    DIGIT_MODE = 'cascade'
+    DIGIT_MODE = 'page-trust'
 PAGE_TRUST = float(os.environ.get('OCR_PAGE_TRUST', '0.99'))
 
 

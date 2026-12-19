@@ -342,7 +342,7 @@
         if(combined.length>6||picked.some(file=>!(['image/png','image/jpeg','image/webp'].includes(file.type)||(!file.type&&/\.(png|jpe?g|webp)$/i.test(file.name)))||file.size>15*1024*1024)){
           setSelection(pendingFiles);return toast('You can add up to 6 PNG, JPG or WebP images to a match (a zip counts each picture inside it), each smaller than 15 MB. Remove an image to make room.','error');
         }
-        setSelection(combined);summarize();uploadStatus();
+        setSelection(combined);summarize();uploadStatus();window.readEarly?.(combined);
       };
       input.onchange=()=>addFiles([...input.files]);summarize();uploadStatus();
       const stage=$('#war-stage');stage?.addEventListener('change',()=>{const name=$('#match-name');if(name&&/^(Set [ABC] · )?Match \d+$/.test(name.value)&&stage.value)name.value='Match '+(state.matches.filter(m=>m.stage===stage.value).length+1);setContext();syncMap();});

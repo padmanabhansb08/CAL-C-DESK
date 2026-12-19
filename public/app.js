@@ -57,17 +57,45 @@ async function exportResults(){try{await loadModules('export');openExportChooser
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
 
 // Returns the image to send and the width it actually has, so panel bounds can be scaled to it.
+// The server reads at most 2000 px wide, so a bigger screenshot (a phone's PNG is often 2-4 MB) is shrunk to
+// 2000 px and sent as a quality-92 JPEG: several times less to upload on mobile data, read the same way
+// (checked with tools/bench_scan.py --degrade phone-sent). A small JPEG or WebP is sent as it is.
 function fileToDataUrl(file,image){
-  const width=image.naturalWidth||image.width;
+  const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
   return new Promise((resolve,reject)=>{
-    if(file.size<9_000_000){const reader=new FileReader();reader.onload=()=>resolve({dataUrl:reader.result,width});reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file);return;}
-    const scale=Math.min(1,2400/width),canvas=document.createElement('canvas');canvas.width=Math.round(width*scale);canvas.height=Math.round((image.naturalHeight||image.height)*scale);
-    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);resolve({dataUrl:canvas.toDataURL('image/jpeg',.95),width:canvas.width});
+    const small=width<=2000&&file.size<1_500_000&&/jpe?g|webp/i.test(file.type||file.name);
+    if(small){const reader=new FileReader();reader.onload=()=>resolve({dataUrl:reader.result,width});reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file);return;}
+    const scale=Math.min(1,2000/width),canvas=document.createElement('canvas');canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);
+    const ctx=canvas.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(image,0,0,canvas.width,canvas.height);resolve({dataUrl:canvas.toDataURL('image/jpeg',.92),width:canvas.width});
   });
 }
 // Manual panel bounds are drawn on a 1392-wide canvas; the server wants pixels of the image it receives.
 function scaleBounds(bounds,sentWidth){if(!bounds?.length)return undefined;const k=sentWidth/1392;return bounds.map(b=>({x:b.x*k,y:b.y*k,width:b.width*k,height:b.height*k}));}
 function serverRoster(teams){return {teams:teams.map(t=>({id:t.id,name:t.name,players:(t.players||[]).map(p=>({id:p.id,name:p.name,isCaptain:!!p.isCaptain,aliases:p.ocrAliases||[]}))}))};}
+// Reading starts the moment a screenshot is chosen: each one is sent to the server's reader in the background,
+// so by the time "Read" is pressed its result is usually ready. Read only collects it. A result is reused only for
+// the same file read against the same team list; anything else (or a failed early read) is read again as usual.
+let readerStatus=null;
+function ocrStatus(){return readerStatus||(readerStatus=api('ocr/status').catch(e=>{readerStatus=null;if(e.unreachable||e.expired)throw e;return {available:false};}));}
+const earlyReads=new Map();
+function earlyKey(file,roster){const text=JSON.stringify(roster);let h=5381;for(let i=0;i<text.length;i++)h=(h*33^text.charCodeAt(i))>>>0;return [file.name,file.size,file.lastModified,text.length,h].join(':');}
+function scanTeamsNow(){return typeof WarTournament==='undefined'?state.teams:WarTournament.scanTeams(state,$('#war-stage')?.value||'A');}
+async function readEarly(files){
+  try{
+    if(busy||!files.length)return;const status=await ocrStatus();if(!status.scan)return;
+    const teams=scanTeamsNow();if(teams.length<12)return;const roster=serverRoster(teams);
+    const todo=files.filter(file=>!earlyReads.has(earlyKey(file,roster)));let next=0;
+    const one=async file=>{const url=URL.createObjectURL(file),image=new Image();image.src=url;try{await image.decode();const sent=await fileToDataUrl(file,image);return await api('ocr/scan',{image:sent.dataUrl,roster});}finally{URL.revokeObjectURL(url);}};
+    // As many at once as the server has readers; the rest queue here, not on the server.
+    const lanes=Array.from({length:Math.max(1,Math.min(status.workers||1,todo.length))},()=>null);
+    const jobs=todo.map(file=>{let start;const ready=new Promise(r=>start=r);const job=ready.then(()=>one(file));const key=earlyKey(file,roster);earlyReads.set(key,job);job.catch(()=>earlyReads.delete(key));return {start,job};});
+    const lane=async()=>{while(next<jobs.length){const j=jobs[next++];j.start();await j.job.catch(()=>{});}};
+    lanes.forEach(()=>lane());
+    while(earlyReads.size>12)earlyReads.delete(earlyReads.keys().next().value);
+  }catch{}
+}
+window.readEarly=readEarly;
+const untilAborted=(promise,signal)=>new Promise((ok,no)=>{if(signal?.aborted)return no(new DOMException('Cancelled','AbortError'));signal?.addEventListener('abort',()=>no(new DOMException('Cancelled','AbortError')),{once:true});promise.then(ok,no);});
 // Read screenshots with the server's OCR engine and roster reasoning. The server has `workers` reader
 // processes, so that many screenshots of the match are read at the same time.
 async function scanOnServer(sources,files,candidates,updateProgress,signal,workers=1){
@@ -76,13 +104,16 @@ async function scanOnServer(sources,files,candidates,updateProgress,signal,worke
   async function readOne(i){
     if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
     updateProgress(i,.05);
-    const source=sources[i],sent=await fileToDataUrl(files[i],source.image),image=sent.dataUrl,regions=scaleBounds(source.bounds,sent.width);
+    const source=sources[i],early=!source.bounds?.length&&earlyReads.get(earlyKey(files[i],roster));
+    let scan=early?await untilAborted(early,signal).catch(e=>{if(e.name==='AbortError')throw e;return null;}):null;
+    if(!scan){
+    const sent=await fileToDataUrl(files[i],source.image),image=sent.dataUrl,regions=scaleBounds(source.bounds,sent.width);
     // If the readers are all busy (someone else's screenshots), wait and retry.
-    let scan;
     for(let attempt=0;;attempt++){
       try{scan=await api('ocr/scan',{image,roster,regions},{signal});break;}
       catch(e){if(e.name==='AbortError'||!(e.busy||e.unreachable)||attempt>=5)throw e;
         $('#ocr-status').textContent=e.unreachable?`Cannot reach the desk server. Trying again (${attempt+1} of 5)…`:`Another screenshot is being read. Waiting your turn (${attempt+1} of 5)…`;await new Promise(r=>setTimeout(r,e.unreachable?3000:4000));}
+    }
     }
     const result=WarOCR.fromServerScan(scan);
     if(!result.length)throw Error(scan.warnings?.[0]||'No result panels were found in this screenshot.');
@@ -566,7 +597,7 @@ async function scan(skipConfirm=false){
   };
   try{
     await WarOCRLearning.load().catch(e=>console.warn('Reviewed OCR examples unavailable:',e));
-    const localOCR=await api('ocr/status').catch(e=>{if(e.unreachable||e.expired)throw e;return {available:false};});
+    const localOCR=await ocrStatus();
     images=files.map((file,i)=>{const url=URL.createObjectURL(file),image=new Image();image.src=url;return {url,image,bounds:previousBounds[i],fileKey:file.name+':'+file.size};});
     await Promise.all(images.map(source=>source.image.decode()));showSources();showScanCard(files);
     const candidates=typeof WarTournament==='undefined'?state.teams:WarTournament.scanTeams(state,incoming.stage);

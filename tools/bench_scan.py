@@ -32,6 +32,8 @@ VARIANTS = [
     ('det960+rec-tiny', {'OCR_DET_SIZE': '960', 'OCR_REC_MODEL': 'tiny'}),
     ('det960+det-tiny', {'OCR_DET_SIZE': '960', 'OCR_DET_MODEL': 'tiny'}),
     ('det-tiny', {'OCR_DET_MODEL': 'tiny'}),
+    ('det960+page-trust', {'OCR_DET_SIZE': '960', 'OCR_DIGIT_MODE': 'page-trust'}),
+    ('det1280+page-trust', {'OCR_DET_SIZE': '1280', 'OCR_DIGIT_MODE': 'page-trust'}),
     ('det1280+det-tiny', {'OCR_DET_SIZE': '1280', 'OCR_DET_MODEL': 'tiny'}),
     ('all-tiny', {'OCR_DET_SIZE': '960', 'OCR_DET_MODEL': 'tiny', 'OCR_REC_MODEL': 'tiny'}),
     ('det-small', {'OCR_DET_MODEL': 'small'}),

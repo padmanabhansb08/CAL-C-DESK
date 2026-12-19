@@ -147,7 +147,7 @@ Speed settings live in `ocr_engine/tuning.py` and are read from the environment 
 - `OCR_THREADS` (default: this reader's share of the CPUs the server can really use, a container's quota rather than the host's core count, at most 4). `0` or `default` leaves ONNX Runtime to size its own pool.
 - `OCR_DET_MODEL` (default `tiny`; `small` is the older, larger detector), `OCR_REC_MODEL` (default `small`; `tiny` misread kill counts in testing, do not use), `OCR_DET_SIZE=N` caps the detector's long side at N px (faster, but lost teams in testing).
 - `OCR_USE_CLS=1` runs the text-angle classifier (off by default).
-- `OCR_DIGIT_MODE=cascade` (default) stops reading a kill count after the page line and one re-read when they agree strongly; `full` always does all three reads; `page-trust` accepts a near-certain page reading without re-reads.
+- `OCR_DIGIT_MODE=page-trust` (default) accepts a near-certain page reading (confidence 0.99 or more) without re-reads; `cascade` stops reading a kill count after the page line and one re-read when they agree strongly; `full` always does all three reads. page-trust gave the same readings as cascade on original and damaged screenshots with about 15% less digit time.
 
 Turn an optional switch on only after `--compare` shows no new wrong or unresolved kill counts, no team mistakes and no wrong panel that would be approved without the host, on original and damaged copies.
 

@@ -5,6 +5,7 @@ Reports, per field, whether the accepted kill count equals the manual label,
 was left unresolved, or was accepted wrongly.
 """
 import io
+import os
 import json
 import sys
 import time
@@ -45,6 +46,22 @@ def degrade(data, kind):
         pass
     elif kind == 'blur':
         im = im.filter(ImageFilter.GaussianBlur(1.2))
+    elif kind == 'phone-png':
+        # A phone's own screenshot: large and lossless, shrunk only by the server.
+        im = im.resize((int(im.width * 1.6), int(im.height * 1.6)), Image.BICUBIC)
+        out = io.BytesIO()
+        im.save(out, 'PNG')
+        return out.getvalue()
+    elif kind in ('sent', 'phone-sent'):
+        # What the browser uploads: a large phone screenshot (phone-sent: a 2560 px PNG) shrunk to at most
+        # 2000 px wide and sent as a quality-92 JPEG, as public/app.js fileToDataUrl does.
+        if kind == 'phone-sent':
+            im = im.resize((int(im.width * 1.6), int(im.height * 1.6)), Image.BICUBIC)
+        if im.width > 2000:
+            im = im.resize((2000, round(im.height * 2000 / im.width)), getattr(Image, os.environ.get('SENT_FILTER', 'BILINEAR')))
+        out = io.BytesIO()
+        im.save(out, 'JPEG', quality=int(os.environ.get('SENT_QUALITY', '92')))
+        return out.getvalue()
     out = io.BytesIO()
     im.save(out, 'JPEG', quality=30 if kind == 'jpeg-q30' else 85)
     return out.getvalue()
