@@ -13,13 +13,13 @@ ENFORCE_LIMITS = False
 PLANS = [
     {'id': 'free', 'name': 'Free', 'tagline': 'Run your first tournaments',
      'price': {'15d': 0, '30d': 0, 'year': 0},
-     'limits': {'matchesPerMonth': 12, 'templates': 1},
+     'limits': {'matchesPerMonth': 2, 'templates': 1},
      'features': [
          'Read screenshots and zip files',
          'Overall and per-match standings',
          'Points-table pictures and kill graphs',
          'Map wheel',
-         '12 matches a month',
+         '2 matches a month',
          '1 saved scoreboard template',
      ]},
     {'id': 'pro', 'name': 'Pro', 'tagline': 'For organizers who run every week', 'highlight': True,

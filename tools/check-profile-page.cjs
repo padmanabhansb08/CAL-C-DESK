@@ -4,7 +4,7 @@ const {dep,launchOptions}=require('./deps.cjs');
 const {chromium}=dep('playwright');
 const root=path.resolve(__dirname,'../public');
 const PLANS=[
-  {id:'free',name:'Free',tagline:'Run your first tournaments',price:{'15d':0,'30d':0,year:0},limits:{matchesPerMonth:12,templates:1},features:['12 matches a month']},
+  {id:'free',name:'Free',tagline:'Run your first tournaments',price:{'15d':0,'30d':0,year:0},limits:{matchesPerMonth:2,templates:1},features:['2 matches a month']},
   {id:'pro',name:'Pro',tagline:'Every week',highlight:true,price:{'15d':500,'30d':700,year:4745},limits:{matchesPerMonth:null,templates:null},features:['Unlimited matches']}];
 let info,calls;
 const fresh=()=>{info={email:'asha@example.com',name:'',subscription:{plan:'free',status:'early_access',interval:null,currentPeriodEnd:null,cancelAtPeriodEnd:false},plans:PLANS,currency:'INR',usage:{matchesThisMonth:10,matchesTotal:14,teams:24,month:'2026-12',enforced:false},billingReady:false,interest:null};calls=[];};
@@ -73,8 +73,8 @@ const server=http.createServer((req,res)=>{
 
     // Usage: a meter against the plan's limit, and an honest note that limits are not applied yet.
     await page.getByRole('button',{name:'Usage'}).click();
-    assert.match(await page.locator('.usage-line').first().textContent(),/10 of 12/);
-    assert.equal(await page.locator('.usage-bar').getAttribute('aria-valuenow'),'10');
+    assert.match(await page.locator('.usage-line').first().textContent(),/10 of 2/);
+    assert.equal(await page.locator('.usage-bar').getAttribute('aria-valuenow'),'2');
     assert.match(await page.locator('.account-notice').textContent(),/not applied yet/);
 
     // Security and data: the reset link, and deleting the account is on this page and asks for the email.
