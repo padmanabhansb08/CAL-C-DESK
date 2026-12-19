@@ -37,15 +37,16 @@ BY_ID = {plan['id']: plan for plan in PLANS}
 # How long one payment lasts: 15 days, 30 days or a year.
 INTERVALS = ('15d', '30d', 'year')
 INTERVAL_DAYS = {'15d': 15, '30d': 30, 'year': 365}
-STATUSES = ('early_access', 'complimentary', 'trialing', 'active', 'past_due', 'canceled')
+STATUSES = ('early_access', 'complimentary', 'trialing', 'active', 'past_due', 'canceled', 'expired')
 
 
 def catalog():
     return PLANS
 
 
-def subscription(saved, complimentary=False):
-    """The account's plan as the page shows it. `saved` is whatever billing stored for it (nothing yet)."""
+def subscription(saved, complimentary=False, now=None):
+    """The account's plan as the page shows it. `saved` is whatever billing stored for it. A paid period that has
+    run out counts as the Free plan again ("expired"), so nothing stays unlocked for good."""
     saved = saved if isinstance(saved, dict) else {}
     if complimentary:  # the owner's own account is not billed
         return {'plan': 'pro', 'status': 'complimentary', 'interval': None, 'currentPeriodEnd': None, 'cancelAtPeriodEnd': False}
@@ -53,9 +54,35 @@ def subscription(saved, complimentary=False):
     status = saved.get('status') if saved.get('status') in STATUSES else 'early_access'
     interval = saved.get('interval') if saved.get('interval') in INTERVALS else None
     end = saved.get('currentPeriodEnd')
-    return {'plan': plan, 'status': status, 'interval': interval,
-            'currentPeriodEnd': end if isinstance(end, (int, float)) else None,
-            'cancelAtPeriodEnd': bool(saved.get('cancelAtPeriodEnd'))}
+    end = end if isinstance(end, (int, float)) else None
+    result = {'plan': plan, 'status': status, 'interval': interval, 'currentPeriodEnd': end,
+              'cancelAtPeriodEnd': bool(saved.get('cancelAtPeriodEnd'))}
+    if plan != 'free' and status in ('active', 'trialing') and end is not None and end < (time.time() if now is None else now):
+        result.update({'plan': 'free', 'status': 'expired', 'previousPlan': plan})
+    return result
+
+
+def amount(plan, interval):
+    return BY_ID[plan]['price'][interval]
+
+
+def grant(saved, plan, interval, now):
+    """The subscription after one paid period is added. Paying again before the end adds on to the days left."""
+    saved = saved if isinstance(saved, dict) else {}
+    end = saved.get('currentPeriodEnd')
+    start = now
+    if saved.get('plan') == plan and saved.get('status') in ('active', 'trialing') and isinstance(end, (int, float)) and end > now:
+        start = end
+    return {'plan': plan, 'status': 'active', 'interval': interval, 'currentPeriodEnd': start + INTERVAL_DAYS[interval] * 86400,
+            'cancelAtPeriodEnd': False, 'provider': 'upi'}
+
+
+def clean_ref(value):
+    """A UPI reference (UTR) as typed from a payment app: 8 to 30 letters and digits, usually 12 digits."""
+    if not isinstance(value, str):
+        return None
+    text = ''.join(value.split())
+    return text.upper() if 8 <= len(text) <= 30 and text.isalnum() and text.isascii() else None
 
 
 def usage(state):

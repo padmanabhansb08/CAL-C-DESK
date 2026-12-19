@@ -94,6 +94,7 @@ def run(database_url):
     port = free_port()
     with tempfile.TemporaryDirectory() as tmp:
         env = {**os.environ, 'DB_PATH': str(Path(tmp) / 'main.sqlite3'), 'PORT': str(port), 'BACKUP_HOURS': '0',
+               'UPI_ID': 'warwdesk@testbank', 'UPI_NAME': 'War Desk Test',
                'FFK_RELAUNCHED': '1', 'PYTHONUTF8': '1', 'DATABASE_URL': database_url,
                'SUPABASE_URL': f'http://127.0.0.1:{fake.server_port}', 'SUPABASE_ANON_KEY': 'anon',
                # Asha stands in for the owner of the FFK design.
@@ -186,6 +187,59 @@ def run(database_url):
             assert other.call('/api/state')[0] == 401 and ben.call('/api/state')[0] == 401 and google.call('/api/state')[0] == 401, 'every device is signed out'
             assert asha.call('/api/state')[0] == 200, 'other accounts stay signed in'
             assert ben.call('/api/account/signin', {'email': BEN, 'password': 'correct-horse-battery'})[0] == 200
+            # UPI payments: the customer says they paid, the owner sees the money and approves, the plan runs for the paid days.
+            assert Client(port).call('/api/account/upi?plan=pro&interval=30d')[0] == 401
+            status, pay = ben.call('/api/account/upi?plan=pro&interval=30d')
+            assert status == 200 and pay['amount'] == 700 and pay['upiId'] == 'warwdesk@testbank' and 'am=700.00' in pay['link'] and pay['link'].startswith('upi://pay?pa=warwdesk%40testbank'), pay
+            assert pay['qr'].startswith('<svg'), 'a QR picture comes with it'
+            assert ben.call('/api/account/upi?plan=free&interval=30d')[0] == 400 and ben.call('/api/account/upi?plan=pro&interval=week')[0] == 400
+            assert ben.call('/api/account')[1]['upi'] is True and ben.call('/api/account')[1]['admin'] is False and asha.call('/api/account')[1]['admin'] is True
+            assert ben.call('/api/account/pay', {'plan': 'pro', 'interval': '30d', 'ref': '12'})[0] == 400, 'a real reference is needed'
+            assert ben.call('/api/account/pay', {'plan': 'free', 'interval': '30d', 'ref': '426199837710'})[0] == 400
+            assert Client(port).call('/api/account/pay', {'plan': 'pro', 'interval': '30d', 'ref': '426199837710'})[0] == 401
+            status, sent = ben.call('/api/account/pay', {'plan': 'pro', 'interval': '30d', 'ref': ' 4261 9983 7710 '})
+            assert status == 200 and sent['payment']['ref'] == '426199837710' and sent['payment']['status'] == 'pending' and sent['payment']['amount'] == 700, sent
+            assert ben.call('/api/account/pay', {'plan': 'pro', 'interval': '30d', 'ref': '426199837710'})[0] == 400, 'the same reference twice'
+            assert ben.call('/api/account')[1]['subscription']['plan'] == 'free', 'saying you paid is not paying'
+            assert Client(port).call('/api/admin/payments')[0] == 401 and ben.call('/api/admin/payments')[0] == 403, 'only the owner sees payments'
+            assert ben.call('/api/admin/payments/decide', {'owner': 'x', 'id': 'y', 'action': 'approve'})[0] == 403
+            status, listing = asha.call('/api/admin/payments')
+            assert status == 200 and len(listing['pending']) == 1 and listing['pending'][0]['email'] == BEN and listing['pending'][0]['duplicate'] is False, listing
+            item = listing['pending'][0]
+            decide = lambda action, **extra: asha.call('/api/admin/payments/decide', {'owner': item['owner'], 'id': item['id'], 'action': action, **extra})
+            assert asha.call('/api/admin/payments/decide', {'owner': item['owner'], 'id': 'nope', 'action': 'approve'})[0] == 404
+            assert asha.call('/api/admin/payments/decide', {'owner': 'not-an-id', 'id': item['id'], 'action': 'approve'})[0] == 400
+            assert decide('maybe')[0] == 400
+            assert decide('approve')[0] == 200
+            sub = ben.call('/api/account')[1]['subscription']
+            assert sub['plan'] == 'pro' and sub['status'] == 'active' and sub['interval'] == '30d' and abs(sub['currentPeriodEnd'] - (time.time() + 30 * 86400)) < 300, sub
+            assert decide('approve')[0] == 409 and decide('reject')[0] == 409, 'a payment is decided once'
+            assert ben.call('/api/account')[1]['payments'][-1]['status'] == 'approved'
+            # Paying again before the end adds on to the days that are left.
+            ben.call('/api/account/pay', {'plan': 'pro', 'interval': '15d', 'ref': 'AB12CD34EF56'})
+            item = asha.call('/api/admin/payments')[1]['pending'][0]
+            assert decide('approve')[0] == 200
+            more = ben.call('/api/account')[1]['subscription']
+            assert abs(more['currentPeriodEnd'] - (sub['currentPeriodEnd'] + 15 * 86400)) < 5, 'extended, not restarted'
+            # A refused payment changes nothing.
+            ben.call('/api/account/pay', {'plan': 'pro', 'interval': 'year', 'ref': 'ZZ99YY88XX77'})
+            item = asha.call('/api/admin/payments')[1]['pending'][0]
+            assert decide('reject')[0] == 200
+            assert ben.call('/api/account')[1]['subscription']['currentPeriodEnd'] == more['currentPeriodEnd']
+            assert [p['status'] for p in ben.call('/api/account')[1]['payments']] == ['approved', 'approved', 'rejected']
+            recent = asha.call('/api/admin/payments')[1]
+            assert not recent['pending'] and len(recent['recent']) == 3
+            for n in range(3):
+                assert ben.call('/api/account/pay', {'plan': 'pro', 'interval': '30d', 'ref': 'REF00000000%d' % n})[0] == 200
+            assert ben.call('/api/account/pay', {'plan': 'pro', 'interval': '30d', 'ref': 'REF000000009'})[0] == 400, 'three waiting at most'
+            for row in asha.call('/api/admin/payments')[1]['pending']:
+                assert asha.call('/api/admin/payments/decide', {'owner': row['owner'], 'id': row['id'], 'action': 'reject'})[0] == 200
+            # A period that ran out is the Free plan again.
+            sys.path.insert(0, str(ROOT))
+            from ffk_core import plans
+            ended = plans.subscription({'plan': 'pro', 'status': 'active', 'interval': '30d', 'currentPeriodEnd': 100}, now=200)
+            assert ended['plan'] == 'free' and ended['status'] == 'expired' and ended['previousPlan'] == 'pro', ended
+            assert plans.subscription({'plan': 'pro', 'status': 'active', 'interval': '30d', 'currentPeriodEnd': 300}, now=200)['plan'] == 'pro'
             assert Client(port).call('/api/account/delete', {'email': BEN})[0] == 401
             assert ben.call('/api/account/delete', {'email': ASHA})[0] == 400, 'the typed email must be their own'
             assert ben.call('/api/state')[1]['teams'], 'a refused delete erases nothing'

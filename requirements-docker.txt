@@ -7,3 +7,4 @@ onnxruntime>=1.20,<2
 opencv-python-headless
 Pillow
 numpy
+segno>=1.6

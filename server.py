@@ -346,9 +346,103 @@ class Handler(SimpleHTTPRequestHandler):
         subscription = plans.subscription(json.loads(get('subscription') or 'null'), brand.for_email(self.email) == 'ffk')
         state = json.loads(get('state') or '{"teams":[],"matches":[]}')
         interest = json.loads(get('plan_interest') or 'null')
+        payments = [{k: p.get(k) for k in ('id', 'plan', 'interval', 'amount', 'ref', 'at', 'status', 'decidedAt')}
+                    for p in json.loads(get('payments') or '[]')][-10:]
         return self.reply(200, {'email': self.email, 'name': profile.get('name', ''), 'subscription': subscription,
                                 'plans': plans.catalog(), 'currency': plans.CURRENCY, 'usage': plans.usage(state),
-                                'billingReady': billing.ready(), 'interest': interest})
+                                'billingReady': billing.ready(), 'interest': interest, 'upi': billing.upi() is not None,
+                                'payments': payments, 'admin': self.is_admin()})
+
+    def is_admin(self):
+        """The owner of this War Desk (the FFK design account) approves UPI payments."""
+        return bool(self.email) and brand.for_email(self.email) == 'ffk'
+
+    def upi_details(self):
+        """What the payment screen shows: the amount, a UPI link for phones and a QR picture for computers."""
+        if not self.authorized():
+            return self.reply(401, {'error': 'Please sign in.'})
+        details = billing.upi()
+        if not details:
+            return self.reply(503, {'error': 'UPI payments are not switched on yet.'})
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        plan, interval = (query.get('plan') or [''])[0], (query.get('interval') or [''])[0]
+        if plan not in plans.BY_ID or plan == 'free' or interval not in plans.INTERVALS:
+            return self.reply(400, {'error': 'Choose a plan and a billing period.'})
+        amount = plans.amount(plan, interval)
+        note = 'War Desk ' + plans.BY_ID[plan]['name']
+        link = billing.upi_link(amount, note)
+        return self.reply(200, {'amount': amount, 'upiId': details['id'], 'name': details['name'], 'link': link, 'qr': billing.upi_qr_svg(link)})
+
+    def upi_pay(self, data):
+        """The customer says they paid: saved as waiting, until the owner sees the money and approves it."""
+        if not self.authorized():
+            return self.reply(401, {'error': 'Please sign in.'})
+        if not billing.upi():
+            return self.reply(503, {'error': 'UPI payments are not switched on yet.'})
+        plan, interval = data.get('plan'), data.get('interval')
+        if plan not in plans.BY_ID or plan == 'free' or interval not in plans.INTERVALS:
+            return self.reply(400, {'error': 'Choose a plan and a billing period.'})
+        ref = plans.clean_ref(data.get('ref'))
+        if not ref:
+            return self.reply(400, {'error': 'Enter the UPI reference from your payment app (usually 12 digits).'})
+        saved = json.loads(get('payments') or '[]')
+        if any(p.get('ref') == ref for p in saved):
+            return self.reply(400, {'error': 'You already sent this reference.'})
+        if sum(1 for p in saved if p.get('status') == 'pending') >= 3:
+            return self.reply(400, {'error': 'You already have 3 payments waiting for approval. They will be checked soon.'})
+        entry = {'id': secrets.token_hex(6), 'plan': plan, 'interval': interval, 'amount': plans.amount(plan, interval), 'ref': ref,
+                 'email': self.email, 'at': time.time(), 'status': 'pending'}
+        put('payments', json.dumps((saved + [entry])[-50:]))
+        log.info('upi payment submitted id=%s plan=%s interval=%s', account.owner, plan, interval)
+        return self.reply(200, {'ok': True, 'payment': {k: entry[k] for k in ('id', 'plan', 'interval', 'amount', 'ref', 'at', 'status')},
+                                'message': 'Thank you. We will check the payment and switch your plan on.'})
+
+    def admin_payments(self):
+        if not self.authorized():
+            return self.reply(401, {'error': 'Please sign in.'})
+        if not self.is_admin():
+            return self.reply(403, {'error': 'Only the owner can see payments.'})
+        rows = []
+        for owner, value in accounts.owners_with(DB, 'payments'):
+            try:
+                rows += [{**p, 'owner': owner} for p in json.loads(value) if isinstance(p, dict)]
+            except ValueError:
+                continue
+        counts = {}
+        for row in rows:
+            counts[row.get('ref')] = counts.get(row.get('ref'), 0) + 1
+        for row in rows:
+            row['duplicate'] = counts.get(row.get('ref'), 0) > 1
+        pending = sorted((r for r in rows if r.get('status') == 'pending'), key=lambda r: r.get('at', 0))
+        recent = sorted((r for r in rows if r.get('status') != 'pending'), key=lambda r: r.get('decidedAt') or r.get('at', 0), reverse=True)[:20]
+        return self.reply(200, {'pending': pending, 'recent': recent})
+
+    def admin_decide(self, data):
+        if not self.authorized():
+            return self.reply(401, {'error': 'Please sign in.'})
+        if not self.is_admin():
+            return self.reply(403, {'error': 'Only the owner can approve payments.'})
+        owner, pid, action = data.get('owner'), data.get('id'), data.get('action')
+        if not isinstance(owner, str) or not accounts.OWNER.match(owner) or not isinstance(pid, str) or action not in ('approve', 'reject'):
+            return self.reply(400, {'error': 'Invalid request'})
+        mine = account.owner
+        account.owner = owner  # this request now reads and writes that customer's workspace
+        try:
+            saved = json.loads(get('payments') or '[]')
+            entry = next((p for p in saved if p.get('id') == pid), None)
+            if not entry:
+                return self.reply(404, {'error': 'That payment was not found.'})
+            if entry.get('status') != 'pending':
+                return self.reply(409, {'error': 'That payment was already ' + str(entry.get('status')) + '.'})
+            entry['status'] = 'approved' if action == 'approve' else 'rejected'
+            entry['decidedAt'] = time.time()
+            if action == 'approve':
+                put('subscription', json.dumps(plans.grant(json.loads(get('subscription') or 'null'), entry['plan'], entry['interval'], time.time())))
+            put('payments', json.dumps(saved))
+        finally:
+            account.owner = mine
+        log.info('upi payment %s id=%s payment=%s', entry['status'], owner, pid)
+        return self.reply(200, {'ok': True, 'status': entry['status']})
 
     def account_settings(self, data):
         """Signed-in account actions: display name, choosing a plan, billing portal, signing out everywhere."""
@@ -463,6 +557,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(200, {'maps': WHEEL_MAPS, 'spin': spin, 'now': time.time(), 'brand': current_brand()})
         if self.path == '/api/account' and accounts.enabled():
             return self.account_info()
+        if self.path.split('?')[0] == '/api/account/upi' and accounts.enabled():
+            return self.upi_details()
+        if self.path == '/api/admin/payments' and accounts.enabled():
+            return self.admin_payments()
         if self.path == '/api/session' and accounts.enabled():
             signed_in = self.authorized()
             design = brand.for_email(self.email) if signed_in else 'general'
@@ -578,6 +676,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self.delete_account(data)
         if accounts.enabled() and self.path in ('/api/account/profile', '/api/account/subscribe', '/api/account/billing-portal', '/api/account/signout-all'):
             return self.account_settings(data)
+        if accounts.enabled() and self.path == '/api/account/pay':
+            return self.upi_pay(data)
+        if accounts.enabled() and self.path == '/api/admin/payments/decide':
+            return self.admin_decide(data)
         if accounts.enabled() and self.path.startswith('/api/account/'):
             return self.account_post(data)
         if self.path == '/api/login':

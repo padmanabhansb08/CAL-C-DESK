@@ -347,6 +347,26 @@ def delete_account(main_db, owner):
     return removed
 
 
+def owners_with(main_db, key):
+    """[(account id, value)] for every account that has this setting. Used by the owner's payments page."""
+    if postgres_url():
+        with _postgres() as cursor:
+            cursor.execute('SELECT owner, value FROM ffk_settings WHERE key=%s', (key,))
+            return [(str(owner), value) for owner, value in cursor.fetchall()]
+    found, folder = [], Path(main_db).parent / 'accounts'
+    for path in sorted(folder.glob('*.sqlite3')) if folder.exists() else []:
+        if not OWNER.match(path.stem):
+            continue
+        try:
+            with _sqlite(path) as db:
+                row = db.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
+        except sqlite3.Error:
+            continue
+        if row:
+            found.append((path.stem, row[0]))
+    return found
+
+
 def session_delete_all(main_db, owner):
     """Sign this account out on every device. Returns how many sign-ins were ended."""
     if not OWNER.match(owner):

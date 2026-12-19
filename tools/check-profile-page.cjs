@@ -30,6 +30,10 @@ const server=http.createServer((req,res)=>{
       if(p==='/api/account/subscribe')return route.fulfill({json:{interest:true,message:'Saved.'}});
       if(p==='/api/account/reset')return route.fulfill({json:{ok:true,message:'If that email has an account, a reset link is on its way.'}});
       if(p==='/api/account/signout-all')return route.fulfill({json:{ok:true}});
+      if(p==='/api/account/upi')return route.fulfill({json:{amount:700,upiId:'warwdesk@testbank',name:'War Desk',link:'upi://pay?pa=warwdesk%40testbank&am=700.00',qr:'<svg viewBox="0 0 3 3"><path d="M0 0h1v1h-1z"/></svg>'}});
+      if(p==='/api/account/pay'){const pay={id:'p1',plan:body.plan,interval:body.interval,amount:700,ref:body.ref.replace(/\s/g,'').toUpperCase(),at:1798000000,status:'pending'};info.payments=[...(info.payments||[]),pay];return route.fulfill({json:{ok:true,payment:pay,message:'Thank you. We will check the payment.'}});}
+      if(p==='/api/admin/payments')return route.fulfill({json:{pending:info.payments.filter(x=>x.status==='pending').map(x=>({...x,owner:'o1',email:'asha@example.com',duplicate:false})),recent:[]}});
+      if(p==='/api/admin/payments/decide'){info.payments=info.payments.map(x=>x.id===body.id?{...x,status:body.action==='approve'?'approved':'rejected'}:x);return route.fulfill({json:{ok:true}});}
       return route.fulfill({status:404,json:{error:'Unsupported test route'}});
     });
     await page.goto(base);await page.locator('.account-chip').waitFor();
@@ -89,6 +93,28 @@ const server=http.createServer((req,res)=>{
     assert.match(await page.locator('.usage-line').first().textContent(),/40 · unlimited/);
     assert.equal(await page.locator('.usage-bar').count(),0);
     assert.equal(await page.locator('.account-chip small').textContent(),'Pro plan');
+
+    // UPI: choosing a plan opens the payment screen, the reference is sent, the payment shows as waiting; the owner approves it.
+    info.upi=true;info.admin=true;info.payments=[];info.subscription={plan:'free',status:'early_access',interval:null,currentPeriodEnd:null,cancelAtPeriodEnd:false};
+    await page.reload();await page.locator('.account-chip').click();await page.getByRole('button',{name:'Plan & billing'}).click();
+    await page.getByRole('button',{name:'Choose Pro'}).click();await page.locator('.upi-steps').waitFor();
+    assert.match(await page.locator('dialog[open] h2').textContent(),/Pay .*700 by UPI/);
+    assert.equal(await page.locator('.upi-qr svg').count(),1,'A QR picture is shown');
+    assert.equal(await page.locator('#upi-id').textContent(),'warwdesk@testbank');
+    await page.locator('#upi-ref').fill('4261 9983 7710');await page.getByRole('button',{name:'I have paid'}).click();
+    await page.locator('.account-notice').waitFor();
+    assert.deepEqual(calls.filter(c=>c[0]==='/api/account/pay').at(-1)[1],{plan:'pro',interval:'30d',ref:'4261 9983 7710'});
+    assert.match(await page.locator('.account-notice').textContent(),/waiting for approval/);
+    assert.match(await page.locator('.pay-history').textContent(),/Waiting for approval/,'It is in the payment history');
+    await page.getByRole('button',{name:/^Payments/}).click();await page.locator('.admin-pay').waitFor();
+    assert.match(await page.locator('.admin-pay').textContent(),/asha@example\.com.*700.*426199837710/s);
+    await page.getByRole('button',{name:'Approve',exact:true}).click();
+    assert.match(await page.locator('.action-confirmation').textContent(),/bank account/,'Approving asks to check the bank first');
+    await page.locator('.action-confirmation').getByRole('button',{name:'Approve',exact:true}).click();
+    await page.getByText('Nothing is waiting.').waitFor();
+    assert.equal(calls.filter(c=>c[0]==='/api/admin/payments/decide').at(-1)[1].action,'approve');
+    info.admin=false;await page.reload();await page.locator('.account-chip').click();
+    assert.equal(await page.getByRole('button',{name:/^Payments/}).count(),0,'Customers never see the Payments tab');
     assert.deepEqual(errors,[],'No script errors');
     console.log('PASS: account page: profile name, plans and prices, choosing a plan saves intent only, usage meter, security, deletion, paid status.');
     await browser.close();

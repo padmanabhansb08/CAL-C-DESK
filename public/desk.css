@@ -572,3 +572,25 @@ dialog .panel-head button:focus:not(:focus-visible) { outline: none; box-shadow:
 .auth-shell .auth-card .auth-password .auth-show:focus-visible { background: var(--c-red-muted) !important; }
 /* Keyboard focus on Show/Hide: draw the ring just inside the button so the box's rounded edge does not cut it off. */
 #app .auth-card .auth-password .auth-show:focus-visible { outline: 2px solid var(--c-red-text) !important; outline-offset: -4px !important; border-radius: 6px !important; }
+
+/* ---- UPI payment screen and payment lists ---- */
+.upi-steps { margin: 4px 0 14px; padding-left: 20px; display: grid; gap: 6px; color: var(--c-text-2, #b9bfcf); }
+.upi-pay { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin-bottom: 16px; padding: 14px; border: 1px solid var(--c-line); border-radius: 14px; background: var(--c-bg, #0b0d12); }
+.upi-qr { flex: 0 0 auto; width: 176px; height: 176px; padding: 8px; border-radius: 12px; background: #fff; }
+.upi-qr svg { display: block; width: 100%; height: 100%; }
+.upi-side { flex: 1 1 200px; display: grid; gap: 8px; min-width: 0; }
+.upi-open { display: none !important; justify-content: center; align-items: center; min-height: 48px; text-decoration: none; text-align: center; }
+.upi-id { display: flex; align-items: center; gap: 10px; margin: 0; flex-wrap: wrap; }
+.upi-id code { padding: 6px 10px; border-radius: 8px; background: var(--c-surface); border: 1px solid var(--c-line); font-size: 15px; overflow-wrap: anywhere; }
+@media (hover: none) and (pointer: coarse) { .upi-open { display: inline-flex !important; } .upi-qr { display: none; } }
+.upi-form { display: grid; gap: 8px; }
+.upi-form label { font-weight: 600; font-size: 14px; }
+.pay-history, .admin-pays { list-style: none; margin: 0; padding: 0; display: grid; }
+.pay-history li, .admin-pay { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 0; border-top: 1px solid var(--c-line); }
+.pay-history li:first-child, .admin-pay:first-child { border-top: 0; }
+.pay-history li > div, .admin-pay-main { flex: 1 1 200px; display: grid; gap: 2px; min-width: 0; }
+.pay-history small, .admin-pay small { color: var(--c-text-3); overflow-wrap: anywhere; }
+.pay-amount { font-weight: 700; }
+.admin-pay-actions { display: flex; gap: 8px; }
+.admin-pay code { font-size: 13px; }
+@media (max-width: 760px) { .admin-pay-actions { width: 100%; } .admin-pay-actions button { flex: 1; min-height: 48px; } }

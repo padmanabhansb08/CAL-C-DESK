@@ -59,3 +59,19 @@ The Account page (sidebar chip, or "Account" in the phone menu) has Profile, Pla
 - Payments are not connected. `ffk_core/billing.py` is the single place to plug a provider in (checkout, billing portal, webhook). Until `billing.ready()` is true, "Choose Pro" only saves the choice (`plan_interest` in the account's settings) and nobody is charged.
 - The subscription record (`subscription` setting) is written only by billing; the owner's FFK account shows as Studio, complimentary.
 - API: `GET /api/account`, `POST /api/account/profile | subscribe | billing-portal | signout-all`.
+
+## Paying by UPI (no payment provider, no fee)
+
+Set two variables on the server to switch it on:
+
+- `UPI_ID`: your own UPI ID, for example `yourname@bank`. Customers pay it; it is shown on their payment screen.
+- `UPI_NAME`: the name shown in their payment app (default "War Desk").
+
+How it works:
+
+1. A customer taps **Choose Pro**. The payment screen shows the amount, a QR code (computers) or an **Open my UPI app** button (phones), and your UPI ID.
+2. They pay, then enter the UPI reference (UTR) from their app and press **I have paid**. It is saved as *waiting* in their account.
+3. You (the FFK owner account) open **Account → Payments**, check the amount and reference in your bank app, and press **Approve** or **Reject**.
+4. Approving switches their plan on for the days they paid for. Paying again before the end adds on to the days left. When the days run out the account goes back to Free (status "Ended").
+
+Notes: a reference used more than once is flagged on the Payments page; each customer can have 3 payments waiting at most; the QR needs the `segno` package (in both requirements files). Without `UPI_ID` the old "save my choice" behaviour stays. Only the owner account sees Payments.

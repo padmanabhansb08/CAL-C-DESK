@@ -1,10 +1,10 @@
 /* The Account page: profile, plan and billing, usage, security, data and privacy. Laid out the way the big services do
    it (a person header, tabs, one plain card per topic). Plans and prices come from the server (ffk_core/plans.py), so
-   nothing about them is written here. Payments are not connected yet: choosing a paid plan saves the choice and
-   nobody is charged (see ffk_core/billing.py). */
+   nothing about them is written here. Payment is by UPI to the owner's own UPI ID: the customer pays, sends the
+   reference, and the owner approves it on the Payments tab (see ffk_core/billing.py and docs/ACCOUNTS.md). */
 (function(root){
   const TABS=[['profile','Profile'],['plan','Plan & billing'],['usage','Usage'],['security','Security'],['data','Data & privacy']];
-  let info=null,tab='profile',interval='30d',failed='';
+  let info=null,tab='profile',interval='30d',failed='',admin=null;
   const PERIODS=[['15d','15 days','for 15 days','15 days',15],['30d','30 days','for 30 days','30 days',30],['year','1 year','for 1 year','year',365]];
   const period=id=>PERIODS.find(p=>p[0]===id)||PERIODS[1];
 
@@ -17,12 +17,14 @@
   async function load(){
     try{info=await api('account');failed='';window.accountPlanName=planOf(info.subscription.plan).name+' plan';}catch(e){failed=e.message;}
     if(page==='account')render();
+    if(info?.admin)loadAdmin();
   }
   root.accountRetry=()=>{failed='';render();};
 
   const STATUS={
-    early_access:['Early access','ok'],complimentary:['Complimentary','ok'],trialing:['Trial','ok'],active:['Active','ok'],past_due:['Payment failed','warn'],canceled:['Cancelled','muted']
+    early_access:['Early access','ok'],complimentary:['Complimentary','ok'],trialing:['Trial','ok'],active:['Active','ok'],past_due:['Payment failed','warn'],canceled:['Cancelled','muted'],expired:['Ended','muted']
   };
+  const PAY_STATUS={pending:['Waiting for approval','warn'],approved:['Approved','ok'],rejected:['Not approved','muted']};
   function statusLine(sub){
     const plan=planOf(sub.plan).name,end=day(sub.currentPeriodEnd);
     switch(sub.status){
@@ -30,6 +32,7 @@
       case 'complimentary':return 'This account is complimentary. It is never billed.';
       case 'trialing':return `Your ${plan} trial ends on ${end}.`;
       case 'past_due':return `The last payment for ${plan} failed. Update your payment method to keep it.`;
+      case 'expired':return `${sub.previousPlan?planOf(sub.previousPlan).name:'Your paid plan'} ended${end?' on '+end:''}. Choose a plan to switch it on again.`;
       case 'canceled':return end?`${plan} was cancelled. You keep it until ${end}.`:`${plan} was cancelled.`;
       default:return sub.cancelAtPeriodEnd?`${plan} ends on ${end}.`:end?`${plan} renews on ${end}.`:`${plan} is active.`;
     }
@@ -51,6 +54,7 @@
       const current=plan.id===sub.plan,price=plan.price[interval],perDay=price?Math.round(price/period(interval)[4]):null;
       let action;
       if(sub.status==='complimentary')action=`<button type="button" disabled>${current?'Your plan':'Included'}</button>`;
+      else if(current&&plan.id!=='free'&&info.upi)action=`<button type="button" onclick="accountChoose('${plan.id}')">Extend ${esc(plan.name)}</button>`;
       else if(current)action=`<button type="button" disabled>Your current plan</button>`;
       else if(plan.id==='free')action=`<button type="button" disabled>Included</button>`;
       else action=`<button type="button" class="${plan.highlight?'primary':''}" onclick="accountChoose('${plan.id}')">Choose ${esc(plan.name)}</button>`;
@@ -63,18 +67,28 @@
         <ul class="plan-features">${plan.features.map(f=>`<li>${tick}<span>${esc(f)}</span></li>`).join('')}</ul></article>`;
     }).join('');
   }
+  function pendingNotice(){
+    const waiting=(info.payments||[]).filter(p=>p.status==='pending');
+    return waiting.length?`<p class="account-notice" role="status">${waiting.length===1?'Your payment is':'Your '+waiting.length+' payments are'} waiting for approval: ${money(waiting[0].amount)} for ${esc(planOf(waiting[0].plan).name)} ${esc(period(waiting[0].interval)[2])}. Your plan switches on as soon as we see it.</p>`:'';
+  }
   function planPanel(){
     const sub=info.subscription,plan=planOf(sub.plan),paid=info.plans.find(p=>p.id==='pro'),saving=paid&&paid.price['30d']?Math.round(100*(1-paid.price.year/(paid.price['30d']*365/30))):0;
     const interest=info.interest&&info.interest.plan?`<p class="account-notice" role="status">You chose <strong>${esc(planOf(info.interest.plan).name)}</strong> (${period(info.interest.interval)[2]}). Nothing is charged: you will be asked to confirm when payments open.</p>`:'';
     return `<section class="account-card plan-current"><div class="plan-current-head"><div><span class="caption">Current plan</span><h2>${esc(plan.name)} ${pill(sub)}</h2></div>
         <button type="button" ${info.billingReady?'onclick="accountPortal()"':'disabled title="Opens when payments are switched on"'}>Manage billing</button></div>
-      <p>${esc(statusLine(sub))}</p>${interest}</section>
+      <p>${esc(statusLine(sub))}</p>${interest}${pendingNotice()}</section>
       <section class="account-card"><div class="plan-toggle-row"><h2>Plans</h2>
         <div class="segmented" role="group" aria-label="How long">${PERIODS.map(([id,label])=>`<button type="button" class="${interval===id?'active':''}" aria-pressed="${interval===id}" onclick="accountInterval('${id}')">${label}${id==='year'&&saving>0?` <small>save ${saving}%</small>`:''}</button>`).join('')}</div></div>
         <div class="plan-grid">${planCards(sub)}</div></section>
-      <section class="account-card"><h2>Payment method</h2><p class="caption">No payment method on file. You will add one when you choose a paid plan; your card details go straight to our payment partner and never touch this app.</p>
-        <div class="actions"><button type="button" disabled title="Opens when payments are switched on">Add payment method</button></div></section>
-      <section class="account-card"><h2>Invoices</h2><p class="caption">No invoices yet. They will appear here, each one a download.</p></section>`;
+      ${paymentCards()}`;
+  }
+  function paymentCards(){
+    const list=(info.payments||[]).slice().reverse();
+    const history=list.length?`<ul class="pay-history">${list.map(p=>{const [text,kind]=PAY_STATUS[p.status]||['','muted'];return `<li><div><strong>${esc(planOf(p.plan).name)} · ${esc(period(p.interval)[1])}</strong><small>${esc(day(p.at))} · ref ${esc(p.ref)}</small></div><span class="pay-amount">${money(p.amount)}</span><span class="status-pill status-${kind}">${esc(text)}</span></li>`;}).join('')}</ul>`:'<p class="caption">No payments yet.</p>';
+    return `<section class="account-card"><h2>How to pay</h2>${info.upi
+        ?'<p class="caption">Pay with any UPI app: Google Pay, PhonePe, Paytm or BHIM. No card is needed and there is no extra fee. After you pay, send us the UPI reference from your payment app, and we switch your plan on when we see the payment.</p>'
+        :'<p class="caption">Payments are not open yet. Choose a plan and we will save your choice.</p>'}</section>
+      <section class="account-card"><h2>Payment history</h2>${history}</section>`;
   }
 
   function meter(label,used,limit,note=''){
@@ -109,14 +123,15 @@
       if(!failed)load();
       return `<div class="account-page"><div class="panel empty" role="status">${failed?`<p role="alert">${esc(failed)}</p><button type="button" class="primary" onclick="accountRetry()">Try again</button>`:'<p>Loading your account…</p>'}</div></div>`;
     }
-    const sub=info.subscription,panels={profile:profilePanel,plan:planPanel,usage:usagePanel,security:securityPanel,data:dataPanel};
+    const sub=info.subscription,panels={profile:profilePanel,plan:planPanel,usage:usagePanel,security:securityPanel,data:dataPanel,payments:paymentsPanel};
+    const tabs=info.admin?[...TABS.slice(0,2),['payments','Payments'+(admin?.pending?.length?' ('+admin.pending.length+')':'')],...TABS.slice(2)]:TABS;
     return `<div class="account-page">
       <header class="account-head"><span class="account-avatar" aria-hidden="true">${esc(initial())}</span><div class="account-who"><h1>${esc(info.name||info.email)}</h1><p>${info.name?esc(info.email):''}</p></div><span class="plan-pill plan-${esc(sub.plan)}">${esc(planOf(sub.plan).name)}</span></header>
-      <nav class="account-tabs" aria-label="Account sections">${TABS.map(([id,text])=>`<button type="button" class="${tab===id?'active':''}" ${tab===id?'aria-current="page"':''} onclick="accountTab('${id}')">${text}</button>`).join('')}</nav>
+      <nav class="account-tabs" aria-label="Account sections">${tabs.map(([id,text])=>`<button type="button" class="${tab===id?'active':''}" ${tab===id?'aria-current="page"':''} onclick="accountTab('${id}')">${text}</button>`).join('')}</nav>
       <div class="account-body">${(panels[tab]||profilePanel)()}</div></div>`;
   };
   root.openAccount=()=>{tab='profile';go('account');};
-  root.accountTab=id=>{tab=id;render();window.scrollTo?.(0,0);};
+  root.accountTab=id=>{tab=id;render();window.scrollTo?.(0,0);if(id==='payments')loadAdmin();};
   root.accountInterval=value=>{interval=value;render();};
 
   root.accountSaveName=async event=>{
@@ -127,6 +142,7 @@
   };
   // Choosing a paid plan: with payments off this only saves the choice; with payments on the server answers with the payment page.
   root.accountChoose=async id=>{
+    if(info.upi)return openUpiPay(id,interval);
     const plan=planOf(id),span=period(interval)[2];
     const ok=await confirmAction({title:`Choose ${plan.name}?`,message:info.billingReady?`You will go to our payment partner to pay ${money(plan.price[interval])} for ${plan.name} ${span}.`:`Payments are not open yet. We will save ${plan.name} ${span} (${money(plan.price[interval])}) as your choice. Nothing is charged, and you will be asked to confirm before it ever is.`,accept:info.billingReady?'Continue to payment':'Save my choice',cancel:'Not now'});
     if(!ok)return;
@@ -135,6 +151,51 @@
       if(reply.url){location.href=reply.url;return;}
       info.interest={plan:id,interval,at:Date.now()/1000};toast(reply.message||'Saved','success');render();
     }catch(e){toast(e.message,'error');}
+  };
+  // ---- Paying by UPI: the amount, a QR picture (computers) or a button (phones), then the reference from the payment app.
+  async function openUpiPay(id,when){
+    let d;try{d=await api('account/upi?plan='+encodeURIComponent(id)+'&interval='+encodeURIComponent(when));}catch(e){return toast(e.message,'error');}
+    const plan=planOf(id),span=period(when)[2];
+    modal(`<div class="panel-head"><div><span class="caption">${esc(plan.name)} ${esc(span)}</span><h2>Pay ${money(d.amount)} by UPI</h2></div><button type="button" onclick="closeModal()">Close</button></div>
+      <ol class="upi-steps"><li>Pay exactly <strong>${money(d.amount)}</strong> to <strong>${esc(d.name)}</strong> with any UPI app.</li><li>Copy the <strong>UPI reference</strong> (also called UTR) from your payment app, then enter it below.</li></ol>
+      <div class="upi-pay">${d.qr?`<div class="upi-qr" role="img" aria-label="UPI payment QR code for ${money(d.amount)}">${d.qr}</div>`:''}
+        <div class="upi-side"><a class="upi-open button-like primary" href="${esc(d.link)}">Open my UPI app</a>
+          <p class="caption">${d.qr?'Scan the QR with your phone, or pay':'Pay'} to this UPI ID:</p>
+          <p class="upi-id"><code id="upi-id">${esc(d.upiId)}</code><button type="button" onclick="accountCopyUpi()">Copy</button></p></div></div>
+      <form class="upi-form" onsubmit="return accountPaySubmit(event,'${esc(id)}','${esc(when)}')">
+        <label for="upi-ref">UPI reference (UTR)</label><input id="upi-ref" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="Usually 12 digits, shown after you pay" required>
+        <p id="upi-error" class="login-error" role="alert"></p>
+        <button type="submit" class="primary">I have paid</button>
+        <p class="caption">We check each payment against our bank before switching your plan on, so it can take a little while.</p></form>`,{width:'min(560px,96vw)',className:'brand-dialog'});
+  }
+  root.accountCopyUpi=async()=>{const text=document.getElementById('upi-id')?.textContent||'';try{await navigator.clipboard.writeText(text);toast('UPI ID copied','success');}catch{toast('Select the UPI ID and copy it.');}};
+  root.accountPaySubmit=async(event,id,when)=>{
+    event.preventDefault();const button=event.target.querySelector('[type=submit]');button.disabled=true;document.getElementById('upi-error').textContent='';
+    try{
+      const reply=await api('account/pay',{plan:id,interval:when,ref:document.getElementById('upi-ref').value});
+      (info.payments||(info.payments=[])).push(reply.payment);closeModal();tab='plan';toast(reply.message,'success');render();
+    }catch(e){document.getElementById('upi-error').textContent=e.message;button.disabled=false;}
+    return false;
+  };
+
+  // ---- The owner's page: payments waiting to be checked against the bank.
+  async function loadAdmin(){try{admin=await api('admin/payments');if(page==='account')render();}catch{admin=null;}}
+  function paymentsPanel(){
+    if(!admin)return '<section class="account-card"><h2>Payments</h2><p class="caption">Loading payments…</p></section>';
+    const row=(p,decided)=>{const [text,kind]=PAY_STATUS[p.status]||['','muted'];
+      return `<li class="admin-pay"><div class="admin-pay-main"><strong>${esc(p.email||'Unknown')}</strong><span>${esc(planOf(p.plan).name)} · ${esc(period(p.interval)[1])} · <b>${money(p.amount)}</b></span><small>ref <code>${esc(p.ref)}</code> · ${esc(day(p.decidedAt||p.at))}</small>${p.duplicate?'<span class="status-pill status-warn">Same reference used more than once</span>':''}</div>
+        ${decided?`<span class="status-pill status-${kind}">${esc(text)}</span>`:`<div class="admin-pay-actions"><button type="button" class="primary" onclick="accountDecide('${esc(p.owner)}','${esc(p.id)}','approve')">Approve</button><button type="button" onclick="accountDecide('${esc(p.owner)}','${esc(p.id)}','reject')">Reject</button></div>`}</li>`;};
+    return `<section class="account-card"><h2>Waiting for approval</h2><p class="caption">Open your bank or UPI app and look for each amount and reference before you approve. Approving switches the customer's plan on for the days they paid for.</p>
+        ${admin.pending.length?`<ul class="admin-pays">${admin.pending.map(p=>row(p,false)).join('')}</ul>`:'<p class="caption">Nothing is waiting.</p>'}</section>
+      <section class="account-card"><h2>Recently decided</h2>${admin.recent.length?`<ul class="admin-pays">${admin.recent.map(p=>row(p,true)).join('')}</ul>`:'<p class="caption">No decisions yet.</p>'}</section>`;
+  }
+  root.accountDecide=async(owner,id,action)=>{
+    const p=admin.pending.find(x=>x.id===id&&x.owner===owner);if(!p)return;
+    const ok=await confirmAction(action==='approve'
+      ?{title:'Approve this payment?',message:`Check that ${money(p.amount)} with reference ${p.ref} is in your bank account. Then ${p.email} gets ${planOf(p.plan).name} ${period(p.interval)[2]}.`,accept:'Approve',cancel:'Not yet'}
+      :{title:'Reject this payment?',message:`${p.email} will see that the payment was not approved and can send it again.`,accept:'Reject',cancel:'Not yet'});
+    if(!ok)return;
+    try{await api('admin/payments/decide',{owner,id,action});toast(action==='approve'?'Approved. Their plan is on.':'Rejected','success');await loadAdmin();}catch(e){toast(e.message,'error');}
   };
   root.accountPortal=async()=>{try{const reply=await api('account/billing-portal',{});if(reply.url)location.href=reply.url;}catch(e){toast(e.message,'error');}};
   root.accountReset=async()=>{try{const reply=await api('account/reset',{email:info.email});toast(reply.message||'Check your email.','success');}catch(e){toast(e.message,'error');}};
