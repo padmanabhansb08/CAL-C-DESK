@@ -142,6 +142,17 @@ const server=http.createServer((req,res)=>{
     assert.deepEqual(calls.filter(c=>c[0]==='/api/billing/verify-payment').at(-1)[1],{razorpay_payment_id:'pay_TESTPAID01',razorpay_order_id:'order_TEST001',razorpay_signature:'abc123'});
     assert.match(await page.locator('.status-pill').first().textContent(),/Active/);
     assert.match(await page.locator('.pay-history').textContent(),/Paid/);
+
+    // The owner gets a row of token-amount test payments (15 days, 30 days, 1 year); customers never see it.
+    info.admin=true;info.testAmount=10;info.payments=[];info.subscription={plan:'free',status:'early_access',interval:null,currentPeriodEnd:null,cancelAtPeriodEnd:false};
+    await page.goto(base);await page.locator('.account-chip').click();await page.getByRole('button',{name:'Plan & billing'}).click();
+    assert.equal(await page.locator('.test-pay .actions button').count(),3);
+    assert.match(await page.locator('.test-pay').textContent(),/Owner only.*₹10/s);
+    await page.getByRole('button',{name:/^Test 1 year/}).click();
+    await page.waitForFunction(()=>window.__rzpOpen>=1);
+    assert.deepEqual(calls.filter(c=>c[0]==='/api/billing/create-order').at(-1)[1],{plan:'pro',interval:'year',test:true});
+    info.admin=false;await page.goto(base);await page.locator('.account-chip').click();await page.getByRole('button',{name:'Plan & billing'}).click();
+    assert.equal(await page.locator('.test-pay').count(),0,'Customers never see the test row');
     assert.deepEqual(errors,[],'No script errors');
     console.log('PASS: account page: profile name, plans and prices, choosing a plan saves intent only, usage meter, security, deletion, paid status.');
     await browser.close();

@@ -67,6 +67,12 @@
         <ul class="plan-features">${plan.features.map(f=>`<li>${tick}<span>${esc(f)}</span></li>`).join('')}</ul></article>`;
     }).join('');
   }
+  // Owner only: pay a token amount to try the whole payment for real, for each length of time.
+  function testPayRow(){
+    if(!info.admin||!info.billingReady)return '';
+    return `<section class="account-card test-pay"><h2>Try a real payment <span class="status-pill status-muted">Owner only</span></h2><p class="caption">Pays ${money(info.testAmount||10)} through Razorpay and switches on the same Pro days as a full payment, so you can check the whole thing end to end. Customers never see this.</p>
+      <div class="actions">${PERIODS.map(([id,label])=>`<button type="button" onclick="accountTestPay('${id}')">Test ${esc(label)} · ${money(info.testAmount||10)}</button>`).join('')}</div></section>`;
+  }
   function pendingNotice(){
     const waiting=(info.payments||[]).filter(p=>p.status==='pending');
     return waiting.length?`<p class="account-notice" role="status">${waiting.length===1?'Your payment is':'Your '+waiting.length+' payments are'} waiting for approval: ${money(waiting[0].amount)} for ${esc(planOf(waiting[0].plan).name)} ${esc(period(waiting[0].interval)[2])}. Your plan switches on as soon as we see it.</p>`:'';
@@ -80,11 +86,12 @@
       <section class="account-card"><div class="plan-toggle-row"><h2>Plans</h2>
         <div class="segmented" role="group" aria-label="How long">${PERIODS.map(([id,label])=>`<button type="button" class="${interval===id?'active':''}" aria-pressed="${interval===id}" onclick="accountInterval('${id}')">${label}${id==='year'&&saving>0?` <small>save ${saving}%</small>`:''}</button>`).join('')}</div></div>
         <div class="plan-grid">${planCards(sub)}</div></section>
+      ${testPayRow()}
       ${paymentCards()}`;
   }
   function paymentCards(){
     const list=(info.payments||[]).slice().reverse();
-    const history=list.length?`<ul class="pay-history">${list.map(p=>{const [text,kind]=PAY_STATUS[p.status]||['','muted'];return `<li><div><strong>${esc(planOf(p.plan).name)} · ${esc(period(p.interval)[1])}</strong><small>${esc(day(p.at))} · ${p.ref?'ref '+esc(p.ref):'paid online'}</small></div><span class="pay-amount">${money(p.amount)}</span><span class="status-pill status-${kind}">${esc(text)}</span></li>`;}).join('')}</ul>`:'<p class="caption">No payments yet.</p>';
+    const history=list.length?`<ul class="pay-history">${list.map(p=>{const [text,kind]=PAY_STATUS[p.status]||['','muted'];return `<li><div><strong>${esc(planOf(p.plan).name)} · ${esc(period(p.interval)[1])}${p.test?' · test':''}</strong><small>${esc(day(p.at))} · ${p.ref?'ref '+esc(p.ref):'paid online'}</small></div><span class="pay-amount">${money(p.amount)}</span><span class="status-pill status-${kind}">${esc(text)}</span></li>`;}).join('')}</ul>`:'<p class="caption">No payments yet.</p>';
     return `<section class="account-card"><h2>How to pay</h2>${info.billingReady
         ?'<p class="caption">You pay in Razorpay\'s secure window with UPI, card or netbanking, right here on this page. Your plan switches on by itself as soon as the payment goes through. Your card details never reach us.</p>':info.upi
         ?'<p class="caption">Pay with any UPI app: Google Pay, PhonePe, Paytm or BHIM. No card is needed and there is no extra fee. After you pay, send us the UPI reference from your payment app, and we switch your plan on when we see the payment.</p>'
@@ -142,6 +149,7 @@
     return false;
   };
   // Choosing a paid plan: with payments off this only saves the choice; with payments on the server answers with the payment page.
+  root.accountTestPay=when=>payWithRazorpay('pro',when,true);
   root.accountChoose=async id=>{
     if(info.billingReady)return payWithRazorpay(id,interval);
     if(info.upi)return openUpiPay(id,interval);
@@ -214,9 +222,9 @@
       document.head.append(script);
     });
   }
-  async function payWithRazorpay(id,when){
+  async function payWithRazorpay(id,when,test=false){
     let order;
-    try{[order]=await Promise.all([api('billing/create-order',{plan:id,interval:when}),loadCheckout()]);}catch(e){return toast(e.message,'error');}
+    try{[order]=await Promise.all([api('billing/create-order',{plan:id,interval:when,...(test?{test:true}:{})}),loadCheckout()]);}catch(e){return toast(e.message,'error');}
     let finished=false;
     const checkout=new Razorpay({
       key:order.keyId,amount:order.amount,currency:order.currency,name:order.name,description:order.description,order_id:order.orderId,

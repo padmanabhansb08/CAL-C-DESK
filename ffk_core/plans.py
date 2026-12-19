@@ -33,6 +33,8 @@ PLANS = [
          'Email support',
      ]},
 ]
+# What the owner pays to try a real payment end to end (any period). Only the owner account can use it.
+TEST_AMOUNT = 10
 BY_ID = {plan['id']: plan for plan in PLANS}
 # How long one payment lasts: 15 days, 30 days or a year.
 INTERVALS = ('15d', '30d', 'year')
@@ -48,7 +50,10 @@ def subscription(saved, complimentary=False, now=None):
     """The account's plan as the page shows it. `saved` is whatever billing stored for it. A paid period that has
     run out counts as the Free plan again ("expired"), so nothing stays unlocked for good."""
     saved = saved if isinstance(saved, dict) else {}
-    if complimentary:  # the owner's own account is not billed
+    end_saved = saved.get('currentPeriodEnd')
+    paid_now = (saved.get('plan') in BY_ID and saved.get('plan') != 'free' and saved.get('status') in ('active', 'trialing')
+                and isinstance(end_saved, (int, float)) and end_saved > (time.time() if now is None else now))
+    if complimentary and not paid_now:  # the owner's own account is not billed, but a real payment (a test) still shows
         return {'plan': 'pro', 'status': 'complimentary', 'interval': None, 'currentPeriodEnd': None, 'cancelAtPeriodEnd': False}
     plan = saved.get('plan') if saved.get('plan') in BY_ID else 'free'
     status = saved.get('status') if saved.get('status') in STATUSES else 'early_access'

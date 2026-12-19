@@ -348,6 +348,27 @@ def run(database_url):
             assert abs(ben.call('/api/account')[1]['subscription']['currentPeriodEnd'] - (end + 15 * 86400)) < 5, 'the webhook paid it out once'
             assert webhook({'event': 'payment.failed', 'payload': {}}) == 200 and webhook({'event': 'order.paid', 'payload': {'order': {'entity': {'id': 'order_NOPE00'}}}}) == 200
             assert asha.call('/api/account')[1]['subscription']['status'] == 'complimentary'
+            # The owner can pay a token amount to try a real payment; nobody else can, and it gives the same Pro days.
+            assert ben.call('/api/billing/create-order', {'plan': 'pro', 'interval': '30d', 'test': True})[0] == 403, 'only the owner may test'
+            assert Client(port).call('/api/billing/create-order', {'plan': 'pro', 'interval': '30d', 'test': True})[0] == 401
+            assert ben.call('/api/account')[1]['testAmount'] == 10
+            for when, days, n in (('15d', 15, 6), ('30d', 30, 7), ('year', 365, 8)):
+                status, started = asha.call('/api/billing/create-order', {'plan': 'pro', 'interval': when, 'test': True})
+                oid = started['orderId']
+                assert status == 200 and started['amount'] == 1000 and started['description'].startswith('Test: Pro'), started
+                assert ORDERS[oid]['amount'] == 1000
+                if when == '15d':
+                    assert asha.call('/api/account')[1]['subscription']['status'] == 'complimentary', 'only a finished payment changes the plan'
+                    first_end = None
+                pay = pay_order(oid, pay='pay_TESTOWNER%02d' % n)
+                assert verify(asha, oid, pay)[0] == 200
+                sub = asha.call('/api/account')[1]['subscription']
+                assert sub['status'] == 'active' and sub['interval'] == when, sub
+                expected = time.time() + days * 86400 if first_end is None else first_end + days * 86400
+                assert abs(sub['currentPeriodEnd'] - expected) < 10, (when, sub)
+                first_end = sub['currentPeriodEnd']
+            assert [p.get('test') for p in asha.call('/api/account')[1]['payments']][-3:] == [True, True, True]
+            assert asha.call('/api/account')[1]['payments'][-1]['amount'] == 10
             # A period that ran out is the Free plan again.
             sys.path.insert(0, str(ROOT))
             from ffk_core import plans

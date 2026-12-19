@@ -93,3 +93,5 @@ How it works:
 The Content-Security-Policy allows `checkout.razorpay.com`, `api.razorpay.com` and `lumberjack.razorpay.com`. To test: use test keys, press Choose Pro, and pay with Razorpay's test UPI id `success@razorpay` or a test card from Razorpay's docs.
 
 If Razorpay keys are removed, Choose Pro falls back to the manual UPI flow (`UPI_ID`) when that is set.
+
+**Try a real payment cheaply (owner only).** On your owner account, Account → Plan & billing shows "Try a real payment" with three buttons: Test 15 days, Test 30 days and Test 1 year. Each pays ₹10 (`TEST_AMOUNT` in `ffk_core/plans.py`) through the normal Razorpay flow and switches on the same Pro days as a full payment, so you can test everything end to end for a few rupees. Only the owner account can use it; the server refuses it for anyone else. A real payment shows on the owner account as Active until it ends, then it goes back to complimentary.
