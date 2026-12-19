@@ -46,25 +46,31 @@ function accountAuth(session){
   let email='';
   const show=(mode,message='')=>{
     const m=MODES[mode],link=(to,text)=>`<button type="button" class="account-link" data-mode="${to}">${text}</button>`;
-    $('#app').innerHTML=`<main class="login">
-      <section class="login-brand"><img class="login-badge" src="${WarBrand.current.loginBadge}" alt="" width="508" height="424"><p class="login-wordmark">${WarBrand.current.name}</p><p class="login-tagline">${WarBrand.current.tagline}</p></section>
-      <section class="login-panel" aria-labelledby="login-heading">
+    $('#app').innerHTML=`<main class="auth-shell">
+      <section class="auth-hero" aria-label="About ${esc(WarBrand.current.name)}">
+        <div class="auth-hero-top"><img src="${WarBrand.current.loginBadge}" width="40" height="40" alt=""><span>${esc(WarBrand.current.name)}</span></div>
+        <div class="auth-hero-body">
+          <h2>Your Free Fire points table, ready in minutes.</h2>
+          <p>Upload the match screenshots. ${esc(WarBrand.current.name)} reads the kills and ranks, you check them, and the standings are ready to post.</p>
+          <ul class="auth-points"><li>Reads result screenshots and zip files for you</li><li>Overall and per-match tables in one tap</li><li>Map wheel and live links for your stream</li></ul>
+        </div>
+      </section>
+      <section class="auth-card" aria-labelledby="login-heading">
         <h1 id="login-heading">${m.title}</h1>
         ${session.google&&(mode==='signin'||mode==='signup')?'<a class="account-google" href="/auth/google">Continue with Google</a><p class="account-or">or use your email</p>':''}
         <form id="account-form" novalidate>
-          ${mode!=='new-password'?`<label for="account-email" class="field-label">Email</label><input id="account-email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required value="${esc(email)}">`:''}
-          ${m.password?`<label for="account-password" class="field-label">${mode==='signin'?'Password':'Password (at least 10 characters)'}</label><input id="account-password" type="password" autocomplete="${m.password}" autocapitalize="none" autocorrect="off" spellcheck="false" required ${mode==='signin'?'':'minlength="10"'}><label class="account-show"><input type="checkbox" id="account-show"> Show password</label>`:''}
+          ${mode!=='new-password'?`<div class="auth-field"><label for="account-email" class="field-label">Email</label><input id="account-email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required value="${esc(email)}"></div>`:''}
+          ${m.password?`<div class="auth-field"><label for="account-password" class="field-label">${mode==='signin'?'Password':'Password (at least 10 characters)'}</label><div class="auth-password"><input id="account-password" type="password" autocomplete="${m.password}" autocapitalize="none" autocorrect="off" spellcheck="false" required ${mode==='signin'?'':'minlength="10"'}><button type="button" id="account-show" class="auth-show" aria-pressed="false" aria-controls="account-password">Show</button></div></div>`:''}
           <p id="login-error" class="login-error" role="alert"></p>
           <p class="account-note" role="status">${esc(message)}</p>
-          ${mode==='signup'?'<p class="account-legal">By creating an account you agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>':''}
           <button class="primary login-submit" type="submit">${m.action}</button>
         </form>
         <p class="account-links">${mode==='signin'?link('signup','Create an account')+link('reset','Forgot password?'):link('signin','Back to sign in')}</p>
-        <p class="account-legal"><a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a></p>
+        <p class="account-legal">${mode==='signup'?'By creating an account you agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.':'<a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a>'}</p>
       </section></main>`;
     const form=$('#account-form'),submit=form.querySelector('[type=submit]'),field=$('#account-password');
     document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{email=$('#account-email')?.value||email;show(b.dataset.mode);});
-    if(field)$('#account-show').onchange=e=>{field.type=e.target.checked?'text':'password';};
+    if(field)$('#account-show').onclick=e=>{const on=field.type==='password';field.type=on?'text':'password';e.currentTarget.textContent=on?'Hide':'Show';e.currentTarget.setAttribute('aria-pressed',String(on));};
     form.onsubmit=async e=>{
       e.preventDefault();$('#login-error').textContent='';
       if(!form.reportValidity())return;

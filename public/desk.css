@@ -497,3 +497,78 @@ dialog .panel-head button:focus:not(:focus-visible) { outline: none; box-shadow:
   .save-bar.desk-save .actions { display: grid !important; grid-template-columns: 1fr 2fr; }
   .save-bar.desk-save .actions button { width: auto !important; min-width: 0; padding-inline: 8px; }
 }
+
+/* ===== Sign-in and sign-up: a brand panel that says what the product does, and a compact form ===== */
+.auth-shell { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); background: #090b11; color: var(--c-text, #eef0f5); }
+.auth-hero { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: clamp(28px, 4.5vw, 64px); border-right: 1px solid var(--c-line); background:
+  radial-gradient(900px 520px at 12% 0%, rgb(47 107 255 / 0.28), transparent 62%), radial-gradient(700px 480px at 100% 100%, rgb(47 107 255 / 0.14), transparent 60%), linear-gradient(180deg, #0c1224, #080a12); }
+.auth-hero::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.5; background: repeating-linear-gradient(115deg, transparent 0 46px, rgb(255 255 255 / 0.025) 46px 48px); }
+.auth-hero > * { position: relative; }
+.auth-hero-top { display: flex; align-items: center; gap: 12px; font: 800 22px/1 var(--font-display, "Barlow Condensed", sans-serif); letter-spacing: 0.1em; text-transform: uppercase; }
+.auth-hero-top img { width: 40px; height: 40px; }
+.auth-hero-body { display: grid; gap: 22px; max-width: 560px; }
+.auth-hero h2 { margin: 0; font: 800 clamp(34px, 4.2vw, 56px)/1 var(--font-display, "Barlow Condensed", sans-serif); letter-spacing: 0.01em; text-transform: uppercase; }
+.auth-hero p { margin: 0; color: var(--c-text-2, #b9bfcf); font-size: 17px; line-height: 1.55; max-width: 48ch; }
+.auth-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; color: var(--c-text-2, #b9bfcf); font-size: 15px; }
+.auth-points li { display: flex; gap: 10px; align-items: flex-start; }
+.auth-points li::before { content: ""; flex: 0 0 auto; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; background: var(--c-red) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center / 12px no-repeat; }
+.auth-card { align-self: center; justify-self: center; width: min(420px, calc(100% - 40px)); padding: 8px 0; display: grid; gap: 0; }
+.auth-card h1 { margin: 0 0 18px; font: 700 28px/1.15 var(--font-sans, "DM Sans", sans-serif) !important; text-transform: none !important; letter-spacing: -0.01em !important; }
+.auth-card .account-google { margin-top: 0; }
+.auth-card .account-or { margin: 14px 0; }
+.auth-card form { display: grid; gap: 14px; }
+.auth-field { display: grid; gap: 6px; }
+.auth-field .field-label { margin: 0; font-size: 14px; font-weight: 600; color: var(--c-text-2, #b9bfcf); }
+.auth-card input[type="email"], .auth-card input[type="password"], .auth-card input[type="text"] { width: 100%; min-height: 48px; padding: 0 14px; border-radius: 10px; background: #0d1018; border: 1px solid var(--c-line-strong, #2b3040); color: var(--c-text, #fff); font-size: 16px; }
+.auth-card input:focus-visible { outline: 2px solid var(--c-red); outline-offset: 1px; border-color: var(--c-red); }
+.auth-password { position: relative; }
+.auth-password input { padding-right: 70px !important; }
+.auth-show { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--c-red-text); font-weight: 600; cursor: pointer; }
+.auth-show:hover { background: var(--c-red-muted); }
+.auth-card .login-submit { margin-top: 4px; width: 100%; }
+.auth-card .login-error { margin: 0; min-height: 0; }
+.auth-card .account-note { margin: 0; }
+.auth-card .account-links { margin-top: 18px; }
+.auth-card .account-legal { margin: 18px 0 0; font-size: 13px; color: var(--c-text-3, #7d8497); line-height: 1.5; }
+.auth-card .account-legal a { color: var(--c-text-2, #b9bfcf); text-decoration: underline; display: inline; padding: 0; }
+@media (max-width: 900px) {
+  .auth-shell { grid-template-columns: minmax(0, 1fr); }
+  .auth-hero { min-height: 0; gap: 14px; padding: 22px 20px 20px; border-right: 0; border-bottom: 1px solid var(--c-line); }
+  .auth-hero-body { gap: 8px; }
+  .auth-hero h2 { font-size: 28px; }
+  .auth-hero p { font-size: 15px; }
+    .auth-card { padding: 24px 0 36px; }
+}
+.auth-card .login-submit, .auth-card .account-google { min-height: 50px; border-radius: 10px; font-weight: 700; }
+.auth-card .login-submit { background: var(--c-red); border: 1px solid var(--c-red); color: #fff; cursor: pointer; text-transform: none; letter-spacing: 0.01em; }
+.auth-card .login-submit:hover:not(:disabled) { background: var(--c-red-hover); border-color: var(--c-red-hover); }
+.auth-card .login-submit:disabled { opacity: 0.6; cursor: progress; }
+.auth-card .auth-show { right: 6px !important; padding: 0 14px !important; width: auto !important; min-width: 0; background: transparent !important; border: 0 !important; }
+.auth-card .account-link { background: transparent !important; border: 0 !important; padding: 8px 0 !important; min-height: 44px; color: var(--c-text-2, #b9bfcf); text-decoration: underline; cursor: pointer; }
+.auth-card .account-link:hover { color: var(--c-text, #fff); }
+.auth-card .auth-show { width: 64px !important; padding: 0 !important; text-align: center; display: inline-flex; align-items: center; justify-content: center; }
+.auth-password input { padding-right: 76px !important; }
+/* Password field with its Show button inside one bordered box (the button is a flex item, not placed on top). */
+.auth-shell .auth-card .auth-password { position: static; display: flex; align-items: stretch; border: 1px solid var(--c-line-strong, #2b3040); border-radius: 10px; background: #0d1018; overflow: hidden; }
+.auth-shell .auth-card .auth-password:focus-within { border-color: var(--c-red); outline: 2px solid var(--c-red); outline-offset: 1px; }
+.auth-shell .auth-card .auth-password input { flex: 1 1 auto; min-width: 0; border: 0 !important; border-radius: 0; background: transparent !important; padding: 0 12px 0 14px !important; outline: none !important; }
+.auth-shell .auth-card .auth-password .auth-show { position: static !important; transform: none !important; flex: 0 0 auto; width: auto !important; min-width: 64px; padding: 0 16px !important; border-radius: 0 !important; border-left: 1px solid var(--c-line) !important; color: var(--c-red-text); font-weight: 600; }
+.auth-hero-body { margin-block: auto; }
+.auth-shell .auth-card .auth-password { min-height: 48px; max-height: 50px; }
+.auth-shell .auth-card .auth-password input { min-height: 46px; }
+
+/* Hero text without the mock table: bigger, centred in the panel, with room to breathe. */
+.auth-hero-body { gap: 28px; max-width: 580px; }
+.auth-hero h2 { font-size: clamp(40px, 4.8vw, 68px); line-height: 0.98; }
+.auth-hero p { font-size: clamp(17px, 1.35vw, 20px); max-width: 44ch; }
+.auth-points { gap: 14px; font-size: clamp(16px, 1.2vw, 18px); }
+.auth-points li::before { width: 22px; height: 22px; background-size: 14px; margin-top: 1px; }
+@media (max-width: 900px) { .auth-points { display: none; } .auth-hero h2 { font-size: 28px; } .auth-hero p { font-size: 15px; } }
+.auth-hero h2 { font-size: clamp(36px, 3.9vw, 58px); }
+@media (max-width: 900px) { .auth-hero h2 { font-size: 28px; } }
+/* Password box focus: one clean ring around the whole box; the Show/Hide button gets no white outline of its own. */
+.auth-shell .auth-card .auth-password:focus-within { outline: none; border-color: var(--c-red); box-shadow: 0 0 0 3px rgb(47 107 255 / 0.28); }
+.auth-shell .auth-card .auth-password .auth-show { outline: none !important; box-shadow: none !important; border-top: 0 !important; border-bottom: 0 !important; border-right: 0 !important; }
+.auth-shell .auth-card .auth-password .auth-show:focus-visible { background: var(--c-red-muted) !important; }
+/* Keyboard focus on Show/Hide: draw the ring just inside the button so the box's rounded edge does not cut it off. */
+#app .auth-card .auth-password .auth-show:focus-visible { outline: 2px solid var(--c-red-text) !important; outline-offset: -4px !important; border-radius: 6px !important; }
