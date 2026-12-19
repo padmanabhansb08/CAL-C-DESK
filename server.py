@@ -10,6 +10,20 @@ from ffk_core import accounts, billing, brand, plans, policy, backup, logs, stat
 from ffk_core.scan_gate import ScanGate, Busy, TimedOut, warm_reader
 
 ROOT = Path(__file__).parent
+def _load_env_file():
+    """Local settings from a .env file next to this program (kept out of git). Real environment variables always win."""
+    try:
+        lines = (ROOT / '.env').read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return
+    for line in lines:
+        key, sep, value = line.strip().partition('=')
+        key = key.strip()
+        if sep and key and not key.startswith('#') and key not in os.environ:
+            os.environ[key] = value.strip().strip('"\'')
+
+
+_load_env_file()
 DB = Path(os.environ.get('DB_PATH', ROOT / 'war.sqlite3'))
 BACKUP_FORMAT = 'ffk-war-desk-backup'
 
@@ -130,6 +144,10 @@ def connect():
             raise RuntimeError('No account selected for this request.')
         return accounts.workspace(DB, owner)
     return _open(_full_setup)
+
+
+# One payment is switched on once, even if the return page and the webhook arrive together.
+settle_lock = threading.Lock()
 
 
 # Designs already written to their workspace, so a page load does not read them back every time.
@@ -346,8 +364,8 @@ class Handler(SimpleHTTPRequestHandler):
         subscription = plans.subscription(json.loads(get('subscription') or 'null'), brand.for_email(self.email) == 'ffk')
         state = json.loads(get('state') or '{"teams":[],"matches":[]}')
         interest = json.loads(get('plan_interest') or 'null')
-        payments = [{k: p.get(k) for k in ('id', 'plan', 'interval', 'amount', 'ref', 'at', 'status', 'decidedAt')}
-                    for p in json.loads(get('payments') or '[]')][-10:]
+        payments = [{k: p.get(k) for k in ('id', 'plan', 'interval', 'amount', 'ref', 'at', 'status', 'decidedAt', 'via')}
+                    for p in json.loads(get('payments') or '[]') if p.get('status') != 'created'][-10:]
         return self.reply(200, {'email': self.email, 'name': profile.get('name', ''), 'subscription': subscription,
                                 'plans': plans.catalog(), 'currency': plans.CURRENCY, 'usage': plans.usage(state),
                                 'billingReady': billing.ready(), 'interest': interest, 'upi': billing.upi() is not None,
@@ -397,6 +415,114 @@ class Handler(SimpleHTTPRequestHandler):
         return self.reply(200, {'ok': True, 'payment': {k: entry[k] for k in ('id', 'plan', 'interval', 'amount', 'ref', 'at', 'status')},
                                 'message': 'Thank you. We will check the payment and switch your plan on.'})
 
+    def account_checkout(self, data):
+        """Start a Razorpay payment: make an order for this plan and hand back what the checkout window needs."""
+        if not self.authorized():
+            return self.reply(401, {'error': 'Please sign in.'})
+        if not billing.ready():
+            return self.reply(503, {'error': 'Online payment is not switched on yet.'})
+        plan, interval = data.get('plan'), data.get('interval')
+        if plan not in plans.BY_ID or plan == 'free' or interval not in plans.INTERVALS:
+            return self.reply(400, {'error': 'Choose a plan and a billing period.'})
+        amount, now, pid = plans.amount(plan, interval), time.time(), secrets.token_hex(6)
+        if amount * 100 < 100:
+            return self.reply(400, {'error': 'That amount is too small to charge.'})
+        label = {'15d': '15 days', '30d': '30 days', 'year': '1 year'}[interval]
+        try:
+            order = billing.create_order(amount, pid, {'owner': account.owner, 'payment_id': pid})
+        except billing.GatewayError as error:
+            log.warning('razorpay order failed id=%s: %s', account.owner, error)
+            return self.reply(502, {'error': str(error)})
+        saved = [p for p in json.loads(get('payments') or '[]') if not (p.get('status') == 'created' and now - p.get('at', 0) > 86400)]
+        saved.append({'id': pid, 'plan': plan, 'interval': interval, 'amount': amount, 'ref': None, 'email': self.email, 'at': now,
+                      'status': 'created', 'provider': 'razorpay', 'orderId': order['id']})
+        put('payments', json.dumps(saved[-50:]))
+        return self.reply(200, {'orderId': order['id'], 'amount': order.get('amount', int(round(amount * 100))), 'currency': 'INR',
+                                'keyId': billing.public_key(), 'name': 'War Desk', 'description': f"{plans.BY_ID[plan]['name']} for {label}", 'email': self.email})
+
+    def settle_order(self, order_id, payment_id=None):
+        """Ask Razorpay whether this order was paid, and if so switch the plan on, once. Returns 'paid', 'waiting' or 'unknown'.
+        Razorpay's own answer decides: what a browser or a webhook says is only a reason to ask."""
+        try:
+            order = billing.fetch_order(order_id)
+            if order.get('status') != 'paid' and payment_id:
+                payment = billing.fetch_payment(payment_id)
+                # Payments left "authorized" (not yet captured) are captured here, for the order's exact amount.
+                if payment.get('order_id') == order_id and payment.get('status') == 'authorized':
+                    billing.capture_payment(payment_id, order.get('amount', 0))
+                    order = billing.fetch_order(order_id)
+        except billing.GatewayError:
+            return 'waiting'
+        notes = order.get('notes') if isinstance(order.get('notes'), dict) else {}
+        owner, pid = notes.get('owner'), notes.get('payment_id')
+        if not (isinstance(owner, str) and accounts.OWNER.match(owner) and isinstance(pid, str)):
+            return 'unknown'
+        if order.get('status') != 'paid':
+            return 'waiting'
+        with settle_lock:
+            mine = account.owner
+            account.owner = owner
+            try:
+                saved = json.loads(get('payments') or '[]')
+                entry = next((p for p in saved if p.get('id') == pid and p.get('orderId') == order_id), None)
+                if not entry:
+                    return 'unknown'
+                if entry.get('status') == 'approved':
+                    return 'paid'
+                if int(order.get('amount_paid') or 0) != int(round(entry['amount'] * 100)):
+                    log.warning('razorpay amount mismatch id=%s payment=%s', owner, pid)
+                    return 'unknown'
+                entry.update({'status': 'approved', 'decidedAt': time.time(), 'via': 'razorpay', 'ref': payment_id or entry.get('ref')})
+                put('subscription', json.dumps(plans.grant(json.loads(get('subscription') or 'null'), entry['plan'], entry['interval'], time.time())))
+                put('payments', json.dumps(saved))
+            finally:
+                account.owner = mine
+        log.info('razorpay payment settled id=%s payment=%s', owner, pid)
+        return 'paid'
+
+    def billing_verify(self, data):
+        """The checkout window finished: check Razorpay's signature, then confirm the order with Razorpay before paying out the plan."""
+        if not self.authorized():
+            return self.reply(401, {'error': 'Please sign in.'})
+        order_id, payment_id, signature = data.get('razorpay_order_id'), data.get('razorpay_payment_id'), data.get('razorpay_signature')
+        if not all(isinstance(v, str) and v for v in (order_id, payment_id, signature)):
+            return self.reply(400, {'error': 'The payment details are incomplete.'})
+        if not billing.verify_checkout_signature(order_id, payment_id, signature):
+            log.warning('razorpay signature mismatch id=%s', account.owner)
+            return self.reply(400, {'error': 'The payment could not be verified, so nothing was switched on.'})
+        if not any(p.get('orderId') == order_id for p in json.loads(get('payments') or '[]')):
+            return self.reply(400, {'error': 'That payment does not belong to this account.'})
+        result = self.settle_order(order_id, payment_id)
+        if result == 'paid':
+            return self.reply(200, {'ok': True, 'status': 'paid'})
+        if result == 'waiting':
+            return self.reply(202, {'ok': True, 'status': 'waiting', 'message': 'Your payment is being confirmed. Your plan switches on as soon as it goes through.'})
+        return self.reply(400, {'error': 'The payment could not be verified, so nothing was switched on.'})
+
+    def billing_webhook(self):
+        """Razorpay tells us about a paid order, even if the customer closed the page before it finished."""
+        size, problem = policy.parse_content_length(self.headers.get('Content-Length'), self.path)
+        if problem:
+            return self.reply(413 if 'large' in problem else 400, {'error': problem})
+        raw = self.rfile.read(size)
+        if not billing.verify_webhook(raw, self.headers.get('X-Razorpay-Signature', '')):
+            log.warning('razorpay webhook refused ip=%s', self.caller())
+            return self.reply(400, {'error': 'Bad signature'})
+        try:
+            event = json.loads(raw)
+            kind, body = event.get('event'), event['payload']
+            if kind == 'order.paid':
+                order_id, payment_id = body['order']['entity']['id'], body.get('payment', {}).get('entity', {}).get('id')
+            elif kind == 'payment.captured':
+                payment = body['payment']['entity']
+                order_id, payment_id = payment['order_id'], payment['id']
+            else:
+                return self.reply(200, {'ok': True, 'ignored': True})
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return self.reply(200, {'ok': True, 'ignored': True})
+        self.settle_order(order_id, payment_id if isinstance(payment_id, str) else None)
+        return self.reply(200, {'ok': True})
+
     def admin_payments(self):
         if not self.authorized():
             return self.reply(401, {'error': 'Please sign in.'})
@@ -414,7 +540,7 @@ class Handler(SimpleHTTPRequestHandler):
         for row in rows:
             row['duplicate'] = counts.get(row.get('ref'), 0) > 1
         pending = sorted((r for r in rows if r.get('status') == 'pending'), key=lambda r: r.get('at', 0))
-        recent = sorted((r for r in rows if r.get('status') != 'pending'), key=lambda r: r.get('decidedAt') or r.get('at', 0), reverse=True)[:20]
+        recent = sorted((r for r in rows if r.get('status') in ('approved', 'rejected')), key=lambda r: r.get('decidedAt') or r.get('at', 0), reverse=True)[:20]
         return self.reply(200, {'pending': pending, 'recent': recent})
 
     def admin_decide(self, data):
@@ -459,12 +585,8 @@ class Handler(SimpleHTTPRequestHandler):
             plan, interval = data.get('plan'), data.get('interval')
             if plan not in plans.BY_ID or plan == 'free' or interval not in plans.INTERVALS:
                 return self.reply(400, {'error': 'Choose a plan and a billing period.'})
-            if billing.ready():
-                try:
-                    return self.reply(200, {'url': billing.checkout(account.owner, self.email, plan, interval, self.public_url() + '/')})
-                except billing.NotConfigured as error:
-                    return self.reply(503, {'error': str(error)})
-            # No payments yet: remember who wants what, so nobody is charged and nobody is lost.
+            # No payment taken here: remember who wants what, so nobody is charged and nobody is lost.
+
             put('plan_interest', json.dumps({'plan': plan, 'interval': interval, 'at': time.time()}))
             return self.reply(200, {'interest': True, 'message': 'Saved. Nothing is charged: you will be asked to confirm when payments open.'})
         if action == 'billing-portal':
@@ -653,6 +775,8 @@ class Handler(SimpleHTTPRequestHandler):
         account.owner = None
         if self.throttled():
             return
+        if self.path == '/api/billing/webhook' and accounts.enabled():
+            return self.billing_webhook()
         # Same-origin JSON requests prevent cross-site form submissions.
         if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':
             return self.reply(415, {'error': 'JSON required'})
@@ -678,6 +802,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self.account_settings(data)
         if accounts.enabled() and self.path == '/api/account/pay':
             return self.upi_pay(data)
+        if accounts.enabled() and self.path == '/api/billing/create-order':
+            return self.account_checkout(data)
+        if accounts.enabled() and self.path == '/api/billing/verify-payment':
+            return self.billing_verify(data)
         if accounts.enabled() and self.path == '/api/admin/payments/decide':
             return self.admin_decide(data)
         if accounts.enabled() and self.path.startswith('/api/account/'):

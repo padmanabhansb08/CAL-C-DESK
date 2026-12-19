@@ -75,3 +75,21 @@ How it works:
 4. Approving switches their plan on for the days they paid for. Paying again before the end adds on to the days left. When the days run out the account goes back to Free (status "Ended").
 
 Notes: a reference used more than once is flagged on the Payments page; each customer can have 3 payments waiting at most; the QR needs the `segno` package (in both requirements files). Without `UPI_ID` the old "save my choice" behaviour stays. Only the owner account sees Payments.
+
+## Paying with Razorpay Standard Checkout (the plan switches on by itself)
+
+Set these on the server (Railway → Variables, or a local `.env` file, which git ignores). Never put them in the code or in chat:
+
+- `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`: Razorpay Dashboard → Account & Settings → API keys. Use the **test** keys (`rzp_test_…`) first, then swap in the live ones.
+- `RAZORPAY_WEBHOOK_SECRET` (recommended): a secret you choose. In Razorpay → Settings → Webhooks add `https://YOUR-DOMAIN/api/billing/webhook`, tick **order.paid** and **payment.captured**, and use the same secret there. It switches the plan on even if the customer closes the page before the payment finishes.
+
+How it works:
+
+1. **Choose Pro** calls `POST /api/billing/create-order`. The server decides the amount from the plan, makes a Razorpay order and returns the order id and the public Key ID (never the secret).
+2. Razorpay's payment window opens on our page (`checkout.js`, loaded only when needed). The customer pays by UPI, card or netbanking.
+3. The window returns `razorpay_payment_id`, `razorpay_order_id` and `razorpay_signature`, which go to `POST /api/billing/verify-payment`. The server checks the signature (HMAC-SHA256 of `order_id|payment_id` with the Key Secret) and the order belongs to that account, then asks Razorpay whether the order is paid and for how much (capturing an authorized payment if needed). Only then is the plan switched on, once, for the paid days. A wrong or missing signature changes nothing.
+4. Paying again before the end adds on to the days left. When the days run out the account goes back to Free.
+
+The Content-Security-Policy allows `checkout.razorpay.com`, `api.razorpay.com` and `lumberjack.razorpay.com`. To test: use test keys, press Choose Pro, and pay with Razorpay's test UPI id `success@razorpay` or a test card from Razorpay's docs.
+
+If Razorpay keys are removed, Choose Pro falls back to the manual UPI flow (`UPI_ID`) when that is set.

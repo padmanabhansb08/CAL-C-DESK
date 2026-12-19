@@ -20,6 +20,8 @@ const server=http.createServer((req,res)=>{
   try{
     const page=await browser.newPage({viewport:{width:1366,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.route('https://**',route=>route.fulfill({status:200,body:''}));
+    // Razorpay's checkout script, replaced by a stand-in that records how it was opened.
+    await page.route('https://checkout.razorpay.com/**',route=>route.fulfill({contentType:'application/javascript',body:"window.__rzp=[];window.Razorpay=function(o){this.o=o;this.h={};window.__rzp.push(this);this.on=function(e,f){this.h[e]=f;};this.open=function(){window.__rzpOpen=(window.__rzpOpen||0)+1;};};"}));
     await page.route('**/api/**',async route=>{
       const p=new URL(route.request().url()).pathname,body=route.request().postDataJSON?.()||{};calls.push([p,body]);
       if(p==='/api/session')return route.fulfill({json:{authenticated:true,accounts:true,brand:'general',email:info.email,accountId:'00000000-0000-4000-8000-000000000001',persistentStorage:true}});
@@ -30,6 +32,8 @@ const server=http.createServer((req,res)=>{
       if(p==='/api/account/subscribe')return route.fulfill({json:{interest:true,message:'Saved.'}});
       if(p==='/api/account/reset')return route.fulfill({json:{ok:true,message:'If that email has an account, a reset link is on its way.'}});
       if(p==='/api/account/signout-all')return route.fulfill({json:{ok:true}});
+      if(p==='/api/billing/create-order')return route.fulfill({json:{orderId:'order_TEST001',amount:70000,currency:'INR',keyId:'rzp_test_key',name:'War Desk',description:'Pro for 30 days',email:info.email}});
+      if(p==='/api/billing/verify-payment'){info.subscription={plan:'pro',status:'active',interval:'30d',currentPeriodEnd:1798761600,cancelAtPeriodEnd:false};info.payments=[{id:'x1',plan:'pro',interval:'30d',amount:700,ref:body.razorpay_payment_id,at:1798000000,status:'approved',via:'razorpay'}];return route.fulfill({json:{ok:true,status:'paid'}});}
       if(p==='/api/account/upi')return route.fulfill({json:{amount:700,upiId:'warwdesk@testbank',name:'War Desk',link:'upi://pay?pa=warwdesk%40testbank&am=700.00',qr:'<svg viewBox="0 0 3 3"><path d="M0 0h1v1h-1z"/></svg>'}});
       if(p==='/api/account/pay'){const pay={id:'p1',plan:body.plan,interval:body.interval,amount:700,ref:body.ref.replace(/\s/g,'').toUpperCase(),at:1798000000,status:'pending'};info.payments=[...(info.payments||[]),pay];return route.fulfill({json:{ok:true,payment:pay,message:'Thank you. We will check the payment.'}});}
       if(p==='/api/admin/payments')return route.fulfill({json:{pending:info.payments.filter(x=>x.status==='pending').map(x=>({...x,owner:'o1',email:'asha@example.com',duplicate:false})),recent:[]}});
@@ -115,6 +119,29 @@ const server=http.createServer((req,res)=>{
     assert.equal(calls.filter(c=>c[0]==='/api/admin/payments/decide').at(-1)[1].action,'approve');
     info.admin=false;await page.reload();await page.locator('.account-chip').click();
     assert.equal(await page.getByRole('button',{name:/^Payments/}).count(),0,'Customers never see the Payments tab');
+
+    // Razorpay Standard Checkout: Choose Pro opens Razorpay's window on this page; a finished payment is verified by the server and the plan switches on.
+    info.upi=false;info.admin=false;info.billingReady=true;info.payments=[];info.subscription={plan:'free',status:'early_access',interval:null,currentPeriodEnd:null,cancelAtPeriodEnd:false};
+    await page.goto(base);await page.locator('.account-chip').click();await page.getByRole('button',{name:'Plan & billing'}).click();
+    assert.match(await page.locator('.account-card').nth(2).textContent(),/Razorpay.*right here on this page/s,'It says how paying works');
+    await page.getByRole('button',{name:'Choose Pro'}).click();
+    await page.waitForFunction(()=>window.__rzpOpen===1);
+    assert.deepEqual(calls.filter(c=>c[0]==='/api/billing/create-order').at(-1)[1],{plan:'pro',interval:'30d'});
+    const opened=await page.evaluate(()=>({key:window.__rzp[0].o.key,order:window.__rzp[0].o.order_id,amount:window.__rzp[0].o.amount,email:window.__rzp[0].o.prefill.email,secret:JSON.stringify(window.__rzp[0].o).includes('secret')}));
+    assert.deepEqual(opened,{key:'rzp_test_key',order:'order_TEST001',amount:70000,email:'asha@example.com',secret:false},'The window opens with the order, the public key and no secret');
+    // The customer closes the window without paying: a calm message, nothing sent to the server.
+    await page.evaluate(()=>window.__rzp[0].o.modal.ondismiss());
+    await page.getByText('Payment cancelled. Nothing was charged.').waitFor();
+    assert.equal(calls.filter(c=>c[0]==='/api/billing/verify-payment').length,0);
+    // A failed payment shows Razorpay's reason.
+    await page.evaluate(()=>window.__rzp[0].h['payment.failed']({error:{description:'Your card was declined.'}}));
+    await page.getByText('Your card was declined.').waitFor();
+    // A finished payment: all three values go to the server, then the plan shows as on.
+    await page.evaluate(()=>window.__rzp[0].o.handler({razorpay_payment_id:'pay_TESTPAID01',razorpay_order_id:'order_TEST001',razorpay_signature:'abc123'}));
+    await page.getByText('Payment received. Your Pro plan is on.').waitFor();
+    assert.deepEqual(calls.filter(c=>c[0]==='/api/billing/verify-payment').at(-1)[1],{razorpay_payment_id:'pay_TESTPAID01',razorpay_order_id:'order_TEST001',razorpay_signature:'abc123'});
+    assert.match(await page.locator('.status-pill').first().textContent(),/Active/);
+    assert.match(await page.locator('.pay-history').textContent(),/Paid/);
     assert.deepEqual(errors,[],'No script errors');
     console.log('PASS: account page: profile name, plans and prices, choosing a plan saves intent only, usage meter, security, deletion, paid status.');
     await browser.close();

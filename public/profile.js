@@ -24,7 +24,7 @@
   const STATUS={
     early_access:['Early access','ok'],complimentary:['Complimentary','ok'],trialing:['Trial','ok'],active:['Active','ok'],past_due:['Payment failed','warn'],canceled:['Cancelled','muted'],expired:['Ended','muted']
   };
-  const PAY_STATUS={pending:['Waiting for approval','warn'],approved:['Approved','ok'],rejected:['Not approved','muted']};
+  const PAY_STATUS={pending:['Waiting for approval','warn'],approved:['Paid','ok'],rejected:['Not approved','muted']};
   function statusLine(sub){
     const plan=planOf(sub.plan).name,end=day(sub.currentPeriodEnd);
     switch(sub.status){
@@ -84,8 +84,9 @@
   }
   function paymentCards(){
     const list=(info.payments||[]).slice().reverse();
-    const history=list.length?`<ul class="pay-history">${list.map(p=>{const [text,kind]=PAY_STATUS[p.status]||['','muted'];return `<li><div><strong>${esc(planOf(p.plan).name)} · ${esc(period(p.interval)[1])}</strong><small>${esc(day(p.at))} · ref ${esc(p.ref)}</small></div><span class="pay-amount">${money(p.amount)}</span><span class="status-pill status-${kind}">${esc(text)}</span></li>`;}).join('')}</ul>`:'<p class="caption">No payments yet.</p>';
-    return `<section class="account-card"><h2>How to pay</h2>${info.upi
+    const history=list.length?`<ul class="pay-history">${list.map(p=>{const [text,kind]=PAY_STATUS[p.status]||['','muted'];return `<li><div><strong>${esc(planOf(p.plan).name)} · ${esc(period(p.interval)[1])}</strong><small>${esc(day(p.at))} · ${p.ref?'ref '+esc(p.ref):'paid online'}</small></div><span class="pay-amount">${money(p.amount)}</span><span class="status-pill status-${kind}">${esc(text)}</span></li>`;}).join('')}</ul>`:'<p class="caption">No payments yet.</p>';
+    return `<section class="account-card"><h2>How to pay</h2>${info.billingReady
+        ?'<p class="caption">You pay in Razorpay\'s secure window with UPI, card or netbanking, right here on this page. Your plan switches on by itself as soon as the payment goes through. Your card details never reach us.</p>':info.upi
         ?'<p class="caption">Pay with any UPI app: Google Pay, PhonePe, Paytm or BHIM. No card is needed and there is no extra fee. After you pay, send us the UPI reference from your payment app, and we switch your plan on when we see the payment.</p>'
         :'<p class="caption">Payments are not open yet. Choose a plan and we will save your choice.</p>'}</section>
       <section class="account-card"><h2>Payment history</h2>${history}</section>`;
@@ -142,6 +143,7 @@
   };
   // Choosing a paid plan: with payments off this only saves the choice; with payments on the server answers with the payment page.
   root.accountChoose=async id=>{
+    if(info.billingReady)return payWithRazorpay(id,interval);
     if(info.upi)return openUpiPay(id,interval);
     const plan=planOf(id),span=period(interval)[2];
     const ok=await confirmAction({title:`Choose ${plan.name}?`,message:info.billingReady?`You will go to our payment partner to pay ${money(plan.price[interval])} for ${plan.name} ${span}.`:`Payments are not open yet. We will save ${plan.name} ${span} (${money(plan.price[interval])}) as your choice. Nothing is charged, and you will be asked to confirm before it ever is.`,accept:info.billingReady?'Continue to payment':'Save my choice',cancel:'Not now'});
@@ -203,6 +205,46 @@
     if(!await confirmAction({title:'Sign out of all devices?',message:'Everyone using this account will need to sign in again, including you.',accept:'Sign out everywhere',cancel:'Stay signed in'}))return;
     try{await api('account/signout-all',{});clearBrowserData();location.reload();}catch(e){toast(e.message,'error');}
   };
+  // ---- Razorpay Standard Checkout: the server makes the order, Razorpay's window opens on this page, and the server checks the result.
+  function loadCheckout(){
+    if(window.Razorpay)return Promise.resolve();
+    return loadCheckout.pending||=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');script.src='https://checkout.razorpay.com/v1/checkout.js';
+      script.onload=resolve;script.onerror=()=>{loadCheckout.pending=null;script.remove();reject(Error('Could not load the payment window. Check your connection and try again.'));};
+      document.head.append(script);
+    });
+  }
+  async function payWithRazorpay(id,when){
+    let order;
+    try{[order]=await Promise.all([api('billing/create-order',{plan:id,interval:when}),loadCheckout()]);}catch(e){return toast(e.message,'error');}
+    let finished=false;
+    const checkout=new Razorpay({
+      key:order.keyId,amount:order.amount,currency:order.currency,name:order.name,description:order.description,order_id:order.orderId,
+      prefill:{email:order.email},theme:{color:'#2f6bff'},
+      handler:async response=>{
+        finished=true;
+        try{
+          const reply=await api('billing/verify-payment',{razorpay_payment_id:response.razorpay_payment_id,razorpay_order_id:response.razorpay_order_id,razorpay_signature:response.razorpay_signature});
+          await afterPayment(reply.status==='paid');
+        }catch(e){toast(e.message+' If money left your account, your plan switches on within a few minutes.','error');}
+      },
+      modal:{ondismiss:()=>{if(!finished)toast('Payment cancelled. Nothing was charged.');}}
+    });
+    checkout.on('payment.failed',response=>{finished=true;toast((response.error&&response.error.description)||'The payment failed. Nothing was charged.','error');});
+    checkout.open();
+  }
+  // After a paid checkout: reload the account. If Razorpay is still confirming, look again a few times.
+  async function afterPayment(paid){
+    let tries=0;
+    for(;;){
+      try{info=await api('account');window.accountPlanName=planOf(info.subscription.plan).name+' plan';}catch{break;}
+      if(info.subscription.plan!=='free'){tab='plan';if(page==='account')render();return toast(`Payment received. Your ${planOf(info.subscription.plan).name} plan is on.`,'success');}
+      if(paid||++tries>=8)break;
+      await new Promise(r=>setTimeout(r,3000));
+    }
+    if(page==='account')render();
+    toast('We are still confirming your payment. Your plan switches on as soon as it goes through.');
+  }
   // The account's own name for the sidebar and menus, once it is known.
   root.accountName=()=>info?.name||'';
 })(typeof window==='undefined'?globalThis:window);

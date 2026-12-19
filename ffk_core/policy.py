@@ -210,17 +210,19 @@ def security_headers(headers, path=''):
     csp = ("default-src 'self'; "
            # The app builds markup with inline handlers, so inline scripts stay allowed for now; everything
            # else (framing, plugins, <base> injection, form hijacking, foreign scripts) is closed.
-           "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; "
+           "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://checkout.razorpay.com; "
            "style-src 'self' 'unsafe-inline'; "
            "font-src 'self' data:; "
-           "img-src 'self' data: blob:; "
-           "connect-src 'self' https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; "
+           "img-src 'self' data: blob: https://*.razorpay.com; "
+           "connect-src 'self' https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://api.razorpay.com https://lumberjack.razorpay.com; "
+           # Razorpay's payment window is a frame on our page.
+           "frame-src https://checkout.razorpay.com https://api.razorpay.com; "
            "worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors " + ("'self'" if framed else "'none'"))
     name = ('Content-Security-Policy-Report-Only' if os.environ.get('CSP_REPORT_ONLY') == '1'
             else 'Content-Security-Policy')
     out = [(name, csp), ('X-Content-Type-Options', 'nosniff'), ('X-Frame-Options', 'SAMEORIGIN' if framed else 'DENY'),
            ('Referrer-Policy', 'no-referrer'), ('Permissions-Policy', 'camera=(), microphone=(), geolocation=()'),
-           ('Cross-Origin-Opener-Policy', 'same-origin')]
+           ('Cross-Origin-Opener-Policy', 'same-origin-allow-popups')]
     if is_https(headers):
         out.append(('Strict-Transport-Security', 'max-age=31536000; includeSubDomains'))
     return out

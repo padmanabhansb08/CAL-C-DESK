@@ -88,13 +88,67 @@ class Client:
             return r.status, {'location': location}
 
 
+ORDERS, PAYMENTS = {}, {}
+
+
+class Razorpay(BaseHTTPRequestHandler):
+    """A stand-in for Razorpay's API: it makes orders, and says whether an order was paid and a payment captured."""
+
+    def log_message(self, *args):
+        pass
+
+    def send(self, status, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def allowed(self):
+        if self.headers.get('Authorization') == 'Basic ' + __import__('base64').b64encode(b'rzp_test_key:rzp_secret').decode():
+            return True
+        self.send(401, {'error': {'description': 'Authentication failed'}})
+
+    def do_POST(self):
+        if not self.allowed():
+            return
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if self.path.endswith('/orders'):
+            order_id = 'order_TEST%03d' % (len(ORDERS) + 1)
+            ORDERS[order_id] = {'id': order_id, 'status': 'created', 'amount': body['amount'], 'amount_paid': 0, 'currency': body['currency'],
+                                'notes': body['notes'], 'receipt': body['receipt']}
+            return self.send(200, ORDERS[order_id])
+        if self.path.endswith('/capture'):
+            payment = PAYMENTS.get(self.path.split('/')[-2])
+            if not payment or body['amount'] != ORDERS[payment['order_id']]['amount']:
+                return self.send(400, {'error': {'description': 'Capture amount must equal the authorized amount'}})
+            payment['status'] = 'captured'
+            ORDERS[payment['order_id']].update(status='paid', amount_paid=body['amount'])
+            return self.send(200, payment)
+        self.send(404, {'error': {'description': 'Not found'}})
+
+    def do_GET(self):
+        if not self.allowed():
+            return
+        table = ORDERS if '/orders/' in self.path else PAYMENTS
+        item = table.get(self.path.rsplit('/', 1)[-1])
+        self.send(200, item) if item else self.send(400, {'error': {'description': 'The id provided does not exist'}})
+
+
 def run(database_url):
     fake = ThreadingHTTPServer(('127.0.0.1', 0), Supabase)
+    razorpay = ThreadingHTTPServer(('127.0.0.1', 0), Razorpay)
+    threading.Thread(target=razorpay.serve_forever, daemon=True).start()
+    ORDERS.clear()
+    PAYMENTS.clear()
     threading.Thread(target=fake.serve_forever, daemon=True).start()
     port = free_port()
     with tempfile.TemporaryDirectory() as tmp:
         env = {**os.environ, 'DB_PATH': str(Path(tmp) / 'main.sqlite3'), 'PORT': str(port), 'BACKUP_HOURS': '0',
                'UPI_ID': 'warwdesk@testbank', 'UPI_NAME': 'War Desk Test',
+               'RAZORPAY_KEY_ID': 'rzp_test_key', 'RAZORPAY_KEY_SECRET': 'rzp_secret', 'RAZORPAY_WEBHOOK_SECRET': 'whsec_test',
+               'RAZORPAY_API': f'http://127.0.0.1:{razorpay.server_port}/v1',
                'FFK_RELAUNCHED': '1', 'PYTHONUTF8': '1', 'DATABASE_URL': database_url,
                'SUPABASE_URL': f'http://127.0.0.1:{fake.server_port}', 'SUPABASE_ANON_KEY': 'anon',
                # Asha stands in for the owner of the FFK design.
@@ -165,7 +219,7 @@ def run(database_url):
                 assert Client(port).call(path, body)[0] == 401, path
             status, info = ben.call('/api/account')
             assert status == 200 and info['email'] == BEN and info['subscription'] == {'plan': 'free', 'status': 'early_access', 'interval': None, 'currentPeriodEnd': None, 'cancelAtPeriodEnd': False}, info
-            assert [p['id'] for p in info['plans']] == ['free', 'pro'] and info['plans'][1]['price'] == {'15d': 500, '30d': 700, 'year': 4745} and info['billingReady'] is False and info['interest'] is None
+            assert [p['id'] for p in info['plans']] == ['free', 'pro'] and info['plans'][1]['price'] == {'15d': 500, '30d': 700, 'year': 4745} and info['billingReady'] is True and info['interest'] is None
             assert info['usage']['matchesThisMonth'] == 0 and info['usage']['enforced'] is False
             assert asha.call('/api/account')[1]['subscription']['status'] == 'complimentary', 'the owner account is not billed'
             assert ben.call('/api/account/profile', {'name': '  Ben\x00  Cole\n'})[1]['name'] == 'Ben Cole', 'one clean line'
@@ -234,6 +288,66 @@ def run(database_url):
             assert ben.call('/api/account/pay', {'plan': 'pro', 'interval': '30d', 'ref': 'REF000000009'})[0] == 400, 'three waiting at most'
             for row in asha.call('/api/admin/payments')[1]['pending']:
                 assert asha.call('/api/admin/payments/decide', {'owner': row['owner'], 'id': row['id'], 'action': 'reject'})[0] == 200
+            # Razorpay Standard Checkout: our server makes an order, Razorpay's window takes the payment, and the plan switches on
+            # only when Razorpay says the order was paid. The Key Secret never reaches the browser.
+            import hmac as _hmac
+            sign = lambda order, pay, secret='rzp_secret': _hmac.new(secret.encode(), f'{order}|{pay}'.encode(), hashlib.sha256).hexdigest()
+            verify = lambda who, order, pay, signature=None: who.call('/api/billing/verify-payment', {'razorpay_order_id': order, 'razorpay_payment_id': pay, 'razorpay_signature': signature if signature is not None else sign(order, pay)})
+            def webhook(event, secret='whsec_test'):
+                body = json.dumps(event).encode()
+                conn = http.client.HTTPConnection('127.0.0.1', port, timeout=30)
+                conn.request('POST', '/api/billing/webhook', body, {'Content-Type': 'application/json', 'X-Razorpay-Signature': _hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()})
+                return conn.getresponse().status
+            def pay_order(order, amount=None, pay='pay_TESTPAID01'):
+                ORDERS[order].update(status='paid', amount_paid=ORDERS[order]['amount'] if amount is None else amount)
+                PAYMENTS[pay] = {'id': pay, 'order_id': order, 'status': 'captured'}
+                return pay
+            assert Client(port).call('/api/billing/create-order', {'plan': 'pro', 'interval': '30d'})[0] == 401
+            assert ben.call('/api/billing/create-order', {'plan': 'free', 'interval': '30d'})[0] == 400
+            assert ben.call('/api/billing/create-order', {'plan': 'pro', 'interval': 'week'})[0] == 400
+            before = ben.call('/api/account')[1]['subscription']
+            status, started = ben.call('/api/billing/create-order', {'plan': 'pro', 'interval': '30d'})
+            order = ORDERS['order_TEST001']
+            assert status == 200 and started['orderId'] == 'order_TEST001' and started['amount'] == 70000 and started['currency'] == 'INR' and started['keyId'] == 'rzp_test_key', started
+            assert 'rzp_secret' not in json.dumps(started), 'the Key Secret never reaches the browser'
+            assert order['notes']['payment_id'] == order['receipt'] and order['amount'] == 70000, order
+            assert all(p['status'] != 'created' for p in ben.call('/api/account')[1]['payments']), 'an unpaid attempt is not history'
+            assert ben.call('/api/account')[1]['subscription'] == before, 'starting to pay is not paying'
+            assert Client(port).call('/api/billing/verify-payment', {})[0] == 401
+            assert ben.call('/api/billing/verify-payment', {'razorpay_order_id': 'order_TEST001'})[0] == 400, 'missing fields'
+            assert verify(ben, 'order_TEST001', 'pay_TESTPAID01', signature='deadbeef')[0] == 400, 'a wrong signature unlocks nothing'
+            assert verify(ben, 'order_TEST001', 'pay_TESTPAID01', signature=sign('order_TEST001', 'pay_TESTPAID01', secret='other'))[0] == 400
+            assert verify(ben, 'order_TEST001', 'pay_TESTPAID01')[0] == 202, 'a right signature but Razorpay has not got the payment yet'
+            assert ben.call('/api/account')[1]['subscription'] == before
+            pay = pay_order('order_TEST001', amount=70000)
+            assert verify(asha, 'order_TEST001', pay)[0] == 400, "another account cannot claim this order"
+            status, done = verify(ben, 'order_TEST001', pay)
+            assert status == 200 and done['status'] == 'paid', done
+            paid = ben.call('/api/account')[1]
+            assert paid['subscription']['plan'] == 'pro' and paid['subscription']['status'] == 'active' and abs(paid['subscription']['currentPeriodEnd'] - (before['currentPeriodEnd'] + 30 * 86400)) < 5, (before, paid['subscription'])
+            assert paid['payments'][-1]['status'] == 'approved' and paid['payments'][-1]['via'] == 'razorpay' and paid['payments'][-1]['ref'] == pay
+            end = paid['subscription']['currentPeriodEnd']
+            assert verify(ben, 'order_TEST001', pay)[0] == 200 and ben.call('/api/account')[1]['subscription']['currentPeriodEnd'] == end, 'counted once'
+            # A payment Razorpay has authorized but not captured is captured for the exact amount.
+            ben.call('/api/billing/create-order', {'plan': 'pro', 'interval': '15d'})
+            PAYMENTS['pay_TESTAUTH01'] = {'id': 'pay_TESTAUTH01', 'order_id': 'order_TEST002', 'status': 'authorized'}
+            assert verify(ben, 'order_TEST002', 'pay_TESTAUTH01')[0] == 200 and PAYMENTS['pay_TESTAUTH01']['status'] == 'captured'
+            assert abs(ben.call('/api/account')[1]['subscription']['currentPeriodEnd'] - (end + 15 * 86400)) < 5, 'paying again adds on'
+            end += 15 * 86400
+            # The amount Razorpay says was paid must match the plan; a short payment gives nothing.
+            ben.call('/api/billing/create-order', {'plan': 'pro', 'interval': '15d'})
+            short = pay_order('order_TEST003', amount=100, pay='pay_TESTSHORT1')
+            assert verify(ben, 'order_TEST003', short)[0] == 400 and ben.call('/api/account')[1]['subscription']['currentPeriodEnd'] == end
+            # The webhook finishes the job when the customer closes the page before the checkout reports back.
+            ben.call('/api/billing/create-order', {'plan': 'pro', 'interval': '15d'})
+            late = pay_order('order_TEST004', pay='pay_TESTLATE01')
+            event = {'event': 'order.paid', 'payload': {'order': {'entity': {'id': 'order_TEST004'}}, 'payment': {'entity': {'id': late}}}}
+            assert webhook(event, secret='wrong') == 400, 'a forged webhook is refused'
+            assert ben.call('/api/account')[1]['subscription']['currentPeriodEnd'] == end
+            assert webhook(event) == 200 and webhook(event) == 200
+            assert abs(ben.call('/api/account')[1]['subscription']['currentPeriodEnd'] - (end + 15 * 86400)) < 5, 'the webhook paid it out once'
+            assert webhook({'event': 'payment.failed', 'payload': {}}) == 200 and webhook({'event': 'order.paid', 'payload': {'order': {'entity': {'id': 'order_NOPE00'}}}}) == 200
+            assert asha.call('/api/account')[1]['subscription']['status'] == 'complimentary'
             # A period that ran out is the Free plan again.
             sys.path.insert(0, str(ROOT))
             from ffk_core import plans
@@ -263,6 +377,7 @@ def run(database_url):
             except subprocess.TimeoutExpired:
                 proc.kill()
             fake.shutdown()
+            razorpay.shutdown()
 
 
 def unreachable():
