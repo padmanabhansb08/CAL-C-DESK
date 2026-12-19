@@ -212,6 +212,7 @@ dialog button { border-radius: var(--r-sm) !important; }
   padding: 16px !important; border: 1px solid var(--c-line) !important; border-radius: 14px !important;
   background: var(--c-surface) !important; transition: border-color var(--dur-fast), background var(--dur-fast);
 }
+.shell.comfort-shell .team-row[hidden] { display: none !important; }
 .shell.comfort-shell .team-row:hover { border-color: var(--c-line-strong) !important; background: var(--c-surface-2) !important; }
 .team-badge {
   grid-area: badge; align-self: start; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 12px;

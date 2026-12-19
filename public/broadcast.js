@@ -34,7 +34,8 @@
   }
 
   // ---------- Standings ----------
-  function cutFor(set,state){return set==='A'||set==='B'?6:set==='C'?4:0;}
+  // A qualifier cut only exists in the two-group format (Set B has teams); a single tournament has no next stage.
+  function cutFor(set,state){const w=state.war||{},groups=(w.groups?.B||[]).length>0||!!w.qualified?.A||!!w.qualified?.B;return (set==='A'||set==='B')&&groups?6:set==='C'?4:0;}
   function move(t){
     if(t.change===null||t.change===undefined)return '<span class="bc-move new">NEW</span>';
     if(t.change>0)return `<span class="bc-move up">▲ ${t.change}</span>`;
@@ -65,11 +66,11 @@
       return `<li class="${m?'done':i===played.length?'next':''}"${pic?` style="--art:url('assets/${pic}')"`:''}><b>${i+1}</b><span>${m?esc(m.map||'PLAYED'):i===played.length?'NEXT':''}</span></li>`;}).join('')}</ol></article>`;
   }
   function cards(stats,set,scoped,target){
-    const {teams,players,latest}=stats,leader=teams[0],second=teams[1];
+    const {teams,players,latest}=stats,leader=teams[0],second=teams[1],level=teams.filter(t=>t.rank===leader.rank);
     const win=latest?.rows.find(r=>r.placement===1),winner=win&&teams.find(t=>t.teamId===win.teamId);
     const top=players[0],fraggers=top?players.filter(p=>p.kills===top.kills):[];
     const picture=latest&&art(latest.map);
-    return `<article class="bc-card bc-leader"><span class="bc-kicker">${CROWN} CURRENT LEADER</span><strong class="bc-big">${esc(leader.teamName)}</strong>
+    return `<article class="bc-card bc-leader"><span class="bc-kicker">${CROWN} ${level.length>1?'JOINT LEADERS · '+level.length+' TEAMS':'CURRENT LEADER'}</span><strong class="bc-big">${level.map(t=>esc(t.teamName)).join(' &amp; ')}</strong>
       <div class="bc-stats"><div><b data-count="${leader.total}" data-from="${lastTotals.get(leader.teamId)??leader.total}">${leader.total}</b><small>POINTS</small></div><div><b>${leader.kills}</b><small>KILLS</small></div><div><b>${leader.wins}</b><small>BOOYAH</small></div><div><b>${second?(leader.total-second.total?'+'+(leader.total-second.total):'LEVEL'):'—'}</b><small>${second?'LEAD':'AHEAD'}</small></div></div></article>
       ${top?`<article class="bc-card bc-fragger"><span class="bc-kicker">TOP FRAGGER</span><div class="bc-frag"><div><strong>${esc(top.name)}</strong><small>${esc(top.teamName)}${fraggers.length>1?` · TIED WITH ${fraggers.length-1} MORE`:''}</small></div><b>${top.kills}<small>KILLS</small></b></div></article>`:''}
       ${win?`<article class="bc-card bc-booyah"${picture?` style="--art:url('assets/${picture}')"`:''}><span class="bc-kicker">LATEST BOOYAH · ${esc(latest.name)}</span><strong class="bc-big">${esc(winner?.teamName||win.teamName)}</strong><span class="bc-sub">${esc(latest.map||'')}${latest.map?' · ':''}${win.players.reduce((s,p)=>s+p.kills,0)} KILLS</span></article>`:''}${tracker(scoped,set,target)}`;
@@ -86,7 +87,7 @@
 
   // ---------- Entry ----------
   function title(set,label){
-    const words={all:['OVERALL','STANDINGS'],A:['SET A','STANDINGS'],B:['SET B','STANDINGS'],C:['SEMI-FINAL','STANDINGS'],finals:['GRAND','FINALS']}[set]||['LIVE','STANDINGS'];
+    const words={all:['OVERALL','STANDINGS'],A:label==='Tournament'?['TOURNAMENT','STANDINGS']:['SET A','STANDINGS'],B:['SET B','STANDINGS'],C:['SEMI-FINAL','STANDINGS'],finals:['GRAND','FINALS']}[set]||['LIVE','STANDINGS'];
     return `${words[0]} <span>${words[1]}</span>`;
   }
   function banner(text){

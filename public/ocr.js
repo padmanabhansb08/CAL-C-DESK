@@ -104,16 +104,18 @@
     if(valid)players.forEach((p,i)=>{if(p.identityEdited)return;const found=best.team.players[best.indices[i]];p.rawName=p.rawName||p.name;p.matchScore=scores[i];const alternatives=best.team.players.filter((_,j)=>j!==best.indices[i]).map(other=>playerSimilarity(p.rawName||p.name,other));if(scores[i]>=.7&&scores[i]-Math.max(0,...alternatives)>=.12){p.playerId=found.id;p.name=found.name;p.isSubstitute=false;}});
     return {teamId:valid?best.team.id:'',players,matchConfidence:best.score};
   }
-  // Learn from what the organizer settled: in a confirmed row the organizer touched (picked the team or a
-  // player), each registered player's read spelling becomes a remembered alias, unless it is already
-  // recognised as that player. Rows nobody touched teach nothing, so the reader never learns from its own guesses.
+  // Learn only what the organizer settled by hand: a player picked from the list in a confirmed row. Picking
+  // only the team teaches nothing, because a team forced into the last free place may be the wrong team, and its
+  // read names would then become the wrong players' spellings. A reading that is clearly a player of another
+  // team is never learned either.
   function rememberAliases(teams,rows){
     let count=0;
     for(const row of rows){if(!row.confirmed)continue;const team=teams.find(t=>t.id===row.teamId);if(!team)continue;
       for(const p of row.players){
-        if(!(p.identityEdited||row.hostTouched)||p.isSubstitute||!p.rawName)continue;
+        if(!p.identityEdited||p.isSubstitute||!p.rawName)continue;
         const player=team.players.find(x=>x.id===p.playerId),raw=p.rawName.trim().slice(0,90),key=normalize(raw);
         if(!player||key.length<4||key===normalize(player.name))continue;
+        if(teams.some(other=>other.id!==team.id&&other.players.some(x=>playerSimilarity(raw,x)>=.9)))continue;
         // Keep conflicting corrections unresolved rather than teaching the wrong identity.
         if(team.players.some(other=>other.id!==player.id&&(normalize(other.name)===key||(other.ocrAliases||[]).some(a=>normalize(a)===key))))continue;
         // Already found again without help (the registered name or an alias reads close enough): nothing to learn.

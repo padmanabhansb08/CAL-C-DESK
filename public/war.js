@@ -44,7 +44,8 @@
       return {meta:'Step 1 of 2 · add the 12 teams from your slot list',action:action('Load teams',`slotListForm('${SET}')`,true)};
     }
     if(p.locked)return {meta:`${p.played} of ${p.target} matches played · locked`,action:null};
-    if(p.played>=p.target)return {meta:`All ${p.target} matches played · final standings`,action:action('Start a new tournament',"comfortResetWar()",true)};
+    // Finished: the results are what the organizer needs now. Starting over stays at the bottom of the page.
+    if(p.played>=p.target)return {meta:`All ${p.target} matches played · final standings`,action:action('All tables · zip',"quickPoster('all')")+action('Download final table',"quickPoster('overall')",true)};
     const d=draftInfo();
     if(d)return {meta:`${p.played} of ${p.target} matches played · match ${p.played+1} is half checked`,action:action('Resume match',"resumeMatchDraft()",true)};
     if(p.played===0)return {meta:'12 teams ready · step 2: add match 1',action:action('Reload teams',`slotListForm('${SET}')`)+action('Add match 1',`warNew('${SET}')`,true)};
@@ -87,9 +88,11 @@
   function standingsTable(rows){
     return `<div class="table-wrap war-table-wrap"><table class="war-table"><thead><tr><th scope="col">#</th><th scope="col">Team</th><th scope="col" class="col-extra">Played</th><th scope="col">Kills</th><th scope="col" class="col-extra">Wins</th><th scope="col">Points</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="rank">${r.rank}</td><td class="team-cell">${esc(r.teamName)}</td><td class="col-extra">${r.matches}</td><td>${r.kills}</td><td class="col-extra">${r.wins}</td><td class="total">${r.total}</td></tr>`).join('')}</tbody></table></div>`;
   }
+  // Equal on every tiebreak means equal first: every team sharing rank 1 is named, never just the first in the list.
   function winner(rows,p){
     const top=rows[0];if(!top||p.played<p.target||!top.matches)return '';
-    return `<section class="champion" aria-label="Winner"><div class="champion-cup">${CUP}</div><div><span class="champion-label">Winner</span><h2 class="champion-name">${esc(top.teamName)}</h2><p>${top.total} points · ${top.kills} kills · ${top.wins} ${top.wins===1?'win':'wins'}</p></div></section>`;
+    const firsts=rows.filter(r=>r.rank===top.rank),tied=firsts.length>1;
+    return `<section class="champion${tied?' is-tied':''}" aria-label="${tied?'Joint winners':'Winner'}"><div class="champion-cup">${CUP}</div><div><span class="champion-label">${tied?'Tied for first · '+firsts.length+' teams':'Winner'}</span><h2 class="champion-name">${firsts.map(r=>esc(r.teamName)).join(' &amp; ')}</h2><p>${top.total} points · ${top.kills} kills · ${top.wins} ${top.wins===1?'win':'wins'}${tied?' each · level on every tiebreak':''}</p></div></section>`;
   }
   function body(){
     const p=progress(state);

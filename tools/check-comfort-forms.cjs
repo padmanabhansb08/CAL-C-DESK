@@ -72,7 +72,10 @@ async function run(){
     await page.evaluate(async()=>{const war={...WarTournament.initial(),groups:{A:state.teams.slice(0,12).map(t=>t.id),B:[]}};await api('state',{...state,war});state=await api('state');render();await warNew('A');});
     assert.equal(await page.locator('#war-stage').inputValue(),'A');
     assert.equal(await page.locator('#match-map').inputValue(),'','The map is chosen by the organizer, never guessed');
-    await page.getByRole('button',{name:'Enter results by hand'}).click();assert.equal(await page.evaluate(()=>draft),null,'No match starts without a map');
+    // The map is needed to save, not to start: hand entry opens at once and the save bar asks for the map.
+    await page.getByRole('button',{name:'Enter results by hand'}).click();assert.notEqual(await page.evaluate(()=>draft),null,'Hand entry starts before a map is chosen');
+    assert(await page.locator('#save-map').isVisible(),'The save bar asks for the map');
+    await page.evaluate(()=>{draft=null;localStorage.removeItem('ffk-match-draft-v1');render();});
     await page.locator('#match-map').selectOption('Alpine');await page.locator('#match-name').fill('Match 6');assert.equal(await page.locator('#match-map').inputValue(),'Alpine');
     assert.deepEqual(await page.locator('#war-stage option').evaluateAll(o=>o.map(x=>x.value)),['','A'],'Only the current set and practice are offered');
     await page.locator('#war-stage').evaluate(el=>{el.value='A';el.dispatchEvent(new Event('change'));});assert(await page.locator('#war-stage').isHidden(),'The set picker is not shown: there is only one tournament');

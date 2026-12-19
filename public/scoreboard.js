@@ -19,7 +19,7 @@
     ctx.fillStyle='#090909';ctx.fillRect(48,145,660,429);ctx.fillRect(355,113,274,30);
     const dateGradient=ctx.createLinearGradient(355,0,620,0);dateGradient.addColorStop(0,accent);dateGradient.addColorStop(.6,accentDark);dateGradient.addColorStop(1,'#111');ctx.fillStyle=dateGradient;ctx.fillRect(362,116,262,24);
     text(ctx,options.date||'',436,128,140,'700 24px "Barlow Condensed", sans-serif','#fff');text(ctx,'WEEK '+(options.week||'01'),565,128,99,'700 21px "Barlow Condensed", sans-serif','#fff');
-    const x=[55,106,308,385,463,547,626,700],y=150,rowHeight=32,headers=['POS','TEAM NAME','MATCH','PLACE','FINISH','TOTAL','WINS'];
+    const x=[55,106,308,385,463,547,626,700],y=150,rowHeight=32,headers=['POS','TEAM NAME','MATCH','PLACE','KILLS','TOTAL','WINS'];
     for(let col=0;col<7;col++){ctx.fillStyle='#e8edf0';ctx.fillRect(x[col],y,x[col+1]-x[col]-1,30);text(ctx,headers[col],(x[col]+x[col+1])/2,y+15,x[col+1]-x[col]-8,'700 18px "Barlow Condensed", sans-serif');}
     rows.forEach((r,i)=>{
       const yy=y+32+i*rowHeight,highlight=i<Number(options.highlight??6),fill=ctx.createLinearGradient(0,yy,0,yy+30);fill.addColorStop(0,highlight?accent:'#f3f5f7');fill.addColorStop(1,highlight?accentDark:'#cdd7dd');

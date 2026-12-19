@@ -118,14 +118,15 @@
     }
     return prior.api(path,data,options);
   };
-  finalize=async function(){
+  finalize=async function(...args){
     if(draft?.stage){
-      const set=draft.stage;
+      const set=draft.stage,empty=draft.rows.find(r=>r.noResult||!r.teamId);
+      if(empty)return toast('A tournament match needs all 12 teams. Pick the team for placement #'+empty.placement+'.','error');
       if(!allowed(set))return toast('This set is locked or does not have 12 available teams.','error');
       if(matches(state,set).length>=war().targets[set])return toast('The planned match count is reached. Increase it in Tournament first.','error');
       try{registerResult({...state,war:structuredClone(war())},draft);}catch(e){return toast(e.message,'error');}
     }
-    return prior.finalize();
+    return prior.finalize(...args);
   };
   window.warTarget=set=>change(()=>{
     const value=Number(document.querySelector('#war-target').value);

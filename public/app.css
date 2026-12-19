@@ -148,8 +148,10 @@ body {
   max-width: 100%;
   overflow-x: hidden;
 }
-/* "hidden" on both makes the body a scroll box of its own, which breaks every sticky bar (the sidebar scrolled away
-   with the page). "clip" cuts sideways overflow without creating a scroll box. */
+/* "hidden" makes the element a scroll box of its own: on body it broke every sticky bar, and on html a
+   scrollIntoView (Next to check, Save) scrolled that box and shifted the whole shell sideways and down.
+   "clip" cuts sideways overflow without creating a scroll box. */
+html,
 body {
   overflow-x: clip;
 }
@@ -5209,6 +5211,18 @@ kbd {
   background: var(--desk-red, var(--c-red));
   transition: width 0.4s ease;
 }
+/* While the server reads (an unmeasured step) a light sweeps the bar, so it never looks stuck. */
+.scan-meter { position: relative; }
+.scan-meter.is-working::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: translateX(-100%);
+  animation: scan-sweep 1.2s ease-in-out infinite;
+}
+@keyframes scan-sweep { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .scan-meter.is-working::after { animation: none; opacity: 0.4; transform: none; } }
 .scan-list {
   display: grid;
   gap: 8px;
@@ -6221,3 +6235,40 @@ html,.sidebar,.main,.content,.table-wrap{scrollbar-width:thin;scrollbar-color:va
 .comfort-shell .war-facts > div:nth-child(2){padding-left:0!important}
 .comfort-shell .war-workspace > .page-head{margin-bottom:0!important}
 @media (max-width:700px){.comfort-shell .war-facts dd{font-size:22px!important}.comfort-shell .war-facts > div{padding:2px 10px!important}.comfort-shell .war-facts > div:nth-child(2){padding-left:0!important}}
+
+/* While a match is being checked, messages sit at the top so they never cover the Save button. */
+body:has(.desk-save) #toast {
+  top: calc(16px + env(safe-area-inset-top, 0px)) !important;
+  bottom: auto !important;
+}
+
+/* Learned spellings in the team form: each one can be removed. */
+.comfort-aliases {
+  border: 1px solid var(--c-line);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-top: 16px;
+}
+.comfort-aliases summary { cursor: pointer; font-size: 12px; color: var(--c-text-2); font-weight: 500; }
+.comfort-aliases .alias-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.comfort-aliases .alias-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+.comfort-aliases .alias-list code { font-family: inherit; font-weight: 600; overflow-wrap: anywhere; }
+.comfort-aliases .alias-list li.is-removed span { text-decoration: line-through; opacity: 0.55; }
+.comfort-aliases .alias-list button { min-height: 36px; flex: none; }
+
+/* The map picker in the save bar stays one short line, so the bar never covers the row being checked. */
+.desk-save .save-map {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 !important;
+  font-size: 13px;
+  font-weight: 600;
+}
+.desk-save .save-map select {
+  width: auto !important;
+  min-height: 36px !important;
+  padding: 4px 32px 4px 12px !important;
+  font-size: 14px !important;
+}

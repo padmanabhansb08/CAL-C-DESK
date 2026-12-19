@@ -21,7 +21,7 @@ let serverError=null,state={teams:[],matches:[]}, page=lastPage(), selected=null
 
 // Heavy tools load on first use, in order: the screenshot reader on the results check page, the export
 // tools when Export is chosen, and the in-browser reader only when the server cannot read screenshots.
-const MODULES={reader:['digit-templates.js?v=2','layout.js?v=1','ocr.js?v=16','ocr-learning.js?v=1','ocr-batch.js?v=1','panel-editor.js?v=2'],export:['zip-make.js?v=1','scoreboard.js?v=6','killgraph.js?v=2','scoreboard-pdf.js?v=4','templates.js?v=2','export-ui.js?v=6'],tesseract:['vendor/tesseract.min.js']};
+const MODULES={reader:['digit-templates.js?v=2','layout.js?v=1','ocr.js?v=17','ocr-learning.js?v=1','ocr-batch.js?v=1','panel-editor.js?v=2'],export:['zip-make.js?v=1','scoreboard.js?v=7','killgraph.js?v=2','scoreboard-pdf.js?v=4','templates.js?v=2','export-ui.js?v=7'],tesseract:['vendor/tesseract.min.js']};
 const loadedModules={},loadedScripts=new Set();
 // A failed group can be retried: scripts that already ran are skipped, so only the missing ones are requested again.
 function loadModules(name){
@@ -135,6 +135,9 @@ function toast(message,type='success',actions=[]){
   const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Dismiss notification');close.onclick=()=>node.style.display='none';node.append(close);node.style.display='flex';
   if(!error)toastTimer=setTimeout(()=>node.style.display='none',actions.length?15000:type==='warning'?8000:6000);
 }
+
+// A message belongs to the page it was shown on: moving to another page clears it.
+function dismissToast(){const node=$('#toast');if(node){clearTimeout(toastTimer);node.style.display='none';}}
 
 async function save(){await api('state',state);}
 
@@ -318,25 +321,37 @@ function slotListForm(presetSet=''){
   let slots=null;
   modal(`<h2>Add the 12 teams</h2><p class="comfort-form-intro">Paste your slot list, one team per line, and add the room lobby screenshots (a .zip works too). The lobby tells the app each team's four players, so match results find the right team by themselves.</p>
     <form id="slot-form">${presetSet?`<input type="hidden" name="set" value="${presetSet}">`:'<label>Use these teams<select name="set"><option value="A">For this tournament</option><option value="">Just save them</option></select></label>'}
-    <label>Slot list<textarea name="text" rows="7" placeholder="1. TEAM ONE&#10;2. P1, P2, P3, P4"></textarea></label>
+    <label>Slot list<textarea name="text" rows="7" placeholder="1. TEAM ONE: P1, P2, P3, P4&#10;2. TEAM TWO: P1, P2, P3, P4&#10;… one line for each of the 12 slots"></textarea></label>
     <label>Lobby screenshots or a .zip (not needed if each line lists four players)<input type="file" name="files" accept="image/*,.zip,application/zip" multiple></label>
     <div id="slot-preview"></div>
     <div class="actions"><button type="button" onclick="closeModal()">Cancel</button><button class="primary" type="submit" id="slot-submit">Add teams</button></div>
     <p id="slot-status" role="status"></p><p id="slot-error" class="error" role="alert"></p></form>`);
   const form=$('#slot-form'),status=t=>{$('#slot-status').textContent=t;},fail=t=>{$('#slot-error').textContent=t;};
+  // A preview belongs to the text and files it was read from: changing either reads again on submit.
+  const invalidate=()=>{if(!slots)return;slots=null;$('#slot-preview').innerHTML='';$('#slot-submit').textContent='Add teams';status('The list changed · it will be read again.');fail('');};
+  form.elements.text.addEventListener('input',invalidate);form.elements.files.addEventListener('change',invalidate);
   const saveSlots=async entries=>{
     const submit=$('#slot-submit');submit.disabled=true;
     const set=form.elements.set.value,body=set?{entries,set}:{entries};
     try{state=await api('slots',body);closeModal();render();
       const placed=set&&(state.war?.groups?.[set]||[]).length===entries.length;
-      toast(`${entries.length} teams added`+(set&&!placed?'; this tournament already has results, so its teams were not changed':''),set&&!placed?'warning':undefined);}
+      toast(`${entries.length} team${entries.length===1?'':'s'} added`+(set&&!placed?'; this tournament already has results, so its teams were not changed':''),set&&!placed?'warning':undefined);}
     catch(err){fail(err.message);submit.disabled=false;}
   };
   form.onsubmit=async e=>{
     e.preventDefault();fail('');const submit=$('#slot-submit');
     if(slots){
-      return saveSlots(slots.map(n=>({slot:n,name:form.querySelector(`[data-slot="${n}"][data-f="name"]`).value.trim(),
-        players:[0,1,2,3].map(j=>form.querySelector(`[data-slot="${n}"][data-f="p${j}"]`).value.trim())})));
+      const entries=slots.map(n=>({slot:n,name:form.querySelector(`[data-slot="${n}"][data-f="name"]`).value.trim(),
+        players:[0,1,2,3].map(j=>form.querySelector(`[data-slot="${n}"][data-f="p${j}"]`).value.trim())}));
+      // A tournament needs slots 1 to 12, each with four players. "Just save them" keeps a partial list as roster teams.
+      if(form.elements.set.value){
+        const complete=entries.filter(e=>e.players.every(Boolean)).length,blank=entries.find(e=>e.players.some(p=>!p));
+        if(entries.length!==12||entries.some((e,i)=>e.slot!==i+1)||blank){
+          const field=blank&&form.querySelector(`[data-slot="${blank.slot}"][data-f="p${blank.players.findIndex(p=>!p)}"]`);field?.focus();
+          return fail(`A tournament needs slots 1 to 12 with four players each: ${complete} of 12 complete${blank?' · slot '+blank.slot+' is missing a player':''}. Fill the blanks, add another lobby screenshot, or choose “Just save them”.`);
+        }
+      }
+      return saveSlots(entries.filter(e=>e.players.some(Boolean)));
     }
     let files;try{files=await expandZipFiles([...form.elements.files.files]);}catch(err){return fail(err.message);}
     const list=readList(form.elements.text.value);
@@ -360,6 +375,7 @@ function slotListForm(presetSet=''){
       Object.entries(list.players).forEach(([n,ps])=>{const cur=(by[n]||['','','','']).slice(),free=ps.filter(Boolean);
         cur.forEach((v,i)=>{if(!v)return;let best=-1,score=.6;free.forEach((t,j)=>{const k=like(v,t);if(k>=score){score=k;best=j;}});if(best>=0)cur[i]=free.splice(best,1)[0];});
         by[n]=cur.map(v=>v||free.shift()||'');});
+      Object.keys(names).forEach(n=>{if(!by[n])by[n]=['','','',''];});
       slots=Object.keys(by).map(Number).sort((a,b)=>a-b);
       if(!slots.length){slots=null;throw new Error('No slots were found. Use screenshots of the room lobby with the slot numbers showing.');}
       const warn=[...new Set(reads.flatMap(r=>r.warnings||[]))];
@@ -369,7 +385,7 @@ function slotListForm(presetSet=''){
       $('#slot-preview').innerHTML=`<p class="comfort-help">Some slots need a look before saving: fill in the blanks${form.elements.set.value?' (a set needs slots 1 to 12)':''} or add another lobby screenshot.</p>`+
         slots.map(n=>`<fieldset class="slot-card" style="margin:.5rem 0;padding:.5rem"><legend>Slot ${n}</legend><label>Team name<input data-slot="${n}" data-f="name" value="${esc(names[n]||'')}" placeholder="Slot ${n}"></label>`+
           by[n].map((p,j)=>`<label>Player ${j+1}<input data-slot="${n}" data-f="p${j}" value="${esc(p)}"></label>`).join('')+`</fieldset>`).join('');
-      submit.textContent=`Save ${slots.length} teams`;submit.disabled=false;status(`${slots.length} slots read.`);
+      submit.textContent=`Save ${slots.length} team${slots.length===1?'':'s'}`;submit.disabled=false;status(`${slots.length} slots read.`);
     }catch(err){fail(err.message);submit.disabled=false;status('');}
   };
 }
@@ -389,6 +405,12 @@ function rosterUpdate(team,slots){
   });
   return players;
 }
+// Spellings the reader learned from checked results. One that belongs to someone else would keep sending that
+// person's kills to this player, so each can be seen and removed here.
+function learnedSpellings(t){
+  const items=(t?.players||[]).flatMap(p=>(p.ocrAliases||[]).map((a,k)=>({p,a,k})));if(!items.length)return '';
+  return `<details class="comfort-aliases"><summary>Learned spellings · ${items.length}</summary><p class="comfort-help">How screenshots have spelled these players. Remove any that is really someone else.</p><ul class="alias-list">${items.map(({p,a,k})=>`<li><span>${esc(p.name)} ← <code>${esc(a)}</code></span><button type="button" data-alias="${esc(p.id)}" data-alias-index="${k}" aria-pressed="false">Remove</button></li>`).join('')}</ul></details>`;
+}
 function teamForm(id){
   const t=state.teams.find(t=>t.id===id),editing=!!t;
   const slot=i=>{const prior=t?.players[i];return `<div class="comfort-player-field" data-slot="${i}"><label for="team-p${i}">${i===4?'Substitute':'Player '+(i+1)}</label><input id="team-p${i}" name="p${i}" ${i<4?'required':''} maxlength="90" autocomplete="off" spellcheck="false" value="${esc(prior?.name||'')}" placeholder="${i===0?'For example, FFK Prasanth':i===4?'Substitute’s in-game name':'Exact in-game name'}">${prior?`<button type="button" class="replace-player" data-replace="${i}" aria-pressed="false" aria-describedby="replace-note-${i}">New person</button><small class="replace-note" id="replace-note-${i}" aria-live="polite"></small>`:''}</div>`;};
@@ -396,6 +418,7 @@ function teamForm(id){
     <form id="team-form"><section class="comfort-team-identity"><label for="team-name">Team name</label><input id="team-name" name="team" required maxlength="70" autocomplete="off" spellcheck="false" value="${esc(t?.name||'')}" placeholder="${WarBrand.current.teamExample}"></section>
     <section class="comfort-team-players"><h3>Starting four</h3><p class="comfort-help">Use each player’s exact in-game name, symbols included, so screenshots match.</p><div class="comfort-player-fields">${[0,1,2,3].map(slot).join('')}</div>
     <details class="comfort-substitute" ${t?.players[4]?'open':''}><summary>${t?.players[4]?'Substitute · '+esc(t.players[4].name):'Add a substitute'}</summary><p>Optional. Four active players are still required for each match.</p>${slot(4)}</details></section>
+    ${learnedSpellings(t)}
     <p id="form-error" class="error" role="alert" tabindex="-1"></p>
     <div class="actions"><button type="button" class="comfort-cancel" onclick="closeModal()">Cancel</button><button class="primary" type="submit">${editing?'Save roster':'Register team'}</button></div></form>`);
   const form=$('#team-form'),team=form.elements.team,inputs=[0,1,2,3,4].map(i=>form.elements['p'+i]),error=$('#form-error'),submit=form.querySelector('[type=submit]');
@@ -405,6 +428,12 @@ function teamForm(id){
     button.setAttribute('aria-pressed',String(on));button.textContent=on?'Keep player':'New person';
     note.textContent=on?`Saved as a new player. Past results stay with ${t.players[i].name}.`:'';
     if(on){inputs[i].value='';inputs[i].focus();}else if(!inputs[i].value)inputs[i].value=t.players[i].name;
+  });
+  const removed=new Map();
+  form.querySelectorAll('[data-alias]').forEach(button=>button.onclick=()=>{
+    const id=button.dataset.alias,k=+button.dataset.aliasIndex,set=removed.get(id)||new Set(),on=!set.has(k);
+    if(on)set.add(k);else set.delete(k);removed.set(id,set);
+    button.setAttribute('aria-pressed',String(on));button.textContent=on?'Keep':'Remove';button.closest('li').classList.toggle('is-removed',on);
   });
   const check=()=>{
     const values=inputs.map(x=>x.value.trim());
@@ -419,6 +448,7 @@ function teamForm(id){
     if(clashes.length&&!await confirmAction({title:'Player already in another team?',message:clashes.map(([n,other])=>`${n} is also in ${other.name}.`).join(' ')+' Screenshot reading can match the wrong team when two teams share a player name.',accept:'Save anyway',cancel:'Go back'}))return;
     const slots=inputs.map((x,i)=>({name:x.value.trim(),replace:form.querySelector(`[data-replace="${i}"]`)?.getAttribute('aria-pressed')==='true'}));
     const updated={...(t||{}),id:id||uid(),name:team.value.trim(),players:rosterUpdate(t,slots)};
+    updated.players.forEach(p=>{const gone=removed.get(p.id),old=t?.players.find(x=>x.id===p.id)?.ocrAliases||[];if(!gone?.size)return;const drop=new Set(old.filter((_,k)=>gone.has(k)));p.ocrAliases=(p.ocrAliases||[]).filter(a=>!drop.has(a));if(!p.ocrAliases.length)delete p.ocrAliases;});
     const prior=structuredClone(state);if(t)state.teams[state.teams.findIndex(x=>x.id===id)]=updated;else state.teams.push(updated);
     submit.disabled=true;const label=submit.textContent;submit.textContent='Saving…';
     try{await save();closeModal();render();toast(editing?'Roster saved':'Team registered');}
@@ -463,7 +493,7 @@ async function finalize(auto=false){
   if(!results.length)return toast('Record at least one team result before saving.','error');
   if(draft.stage&&results.length!==12)return toast('Tournament set matches need all 12 results before they can be saved.','error');
   if(new Set(results.map(r=>r.teamId)).size!==results.length)return toast('Every placement needs a different team.','error');
-  draft.name=$('#match-name').value.trim();draft.map=$('#match-map').value||draft.map;if(!draft.map)return toast('Choose the map for this match first.','error');if(!draft.name)return toast('Enter a match name.','error');
+  draft.name=$('#match-name').value.trim();draft.map=$('#match-map').value||draft.map;if(!draft.map){$('#save-map')?.focus();return toast('Choose the map for this match before saving.','error');}if(!draft.name)return toast('Enter a match name.','error');
   const warBefore=state.war===undefined?undefined:structuredClone(state.war);
   if(draft.stage){try{WarTournament.registerResult(state,draft);}catch(e){return toast(e.message,'error');}}
   const rosterBefore=structuredClone(state.teams);
@@ -477,7 +507,7 @@ async function finalize(auto=false){
     const count=await WarOCRLearning.store(records);if(count)message+=` · ${count} reviewed OCR examples saved in this browser`;
   }catch(e){console.warn(e);message+=' · OCR examples could not be saved in this browser';}
   // A tournament match goes back to the Tournament page, where the next step is waiting.
-  draft=null;clearImages();selected='__overall__';page=m.stage?'war':'results';busy=false;render();
+  draft=null;window.forgetMatchDraft?.();clearImages();selected='__overall__';page=m.stage?'war':'results';busy=false;render();
   // Nobody checked an automatic save, so its result is one click away, and so is taking it back.
   toast(message,'success',auto?[{label:'Review',run:()=>{selected=m.id;go('results');}},{label:'Undo',run:()=>{selected=m.id;deleteMatch();}}]:[]);
 }
@@ -488,7 +518,7 @@ function clearImages(){images.forEach(x=>URL.revokeObjectURL(x.url));images=[];}
 
 async function discard(){if(await confirmAction({title:'Discard this match?',message:'The unsaved results will be removed.',accept:'Discard match',cancel:'Keep editing'})){draft=null;clearImages();render();}}
 
-function bind(){if(page==='upload'){$('#scan').onclick=()=>scan();$('#manual').onclick=async()=>{if(!mapChosen())return;if(draft&&!await confirmAction({title:'Start fresh?',message:'This will replace the current results with an empty match.',accept:'Start fresh',cancel:'Keep results'}))return;clearImages();draft={id:uid(),name:$('#match-name').value,map:$('#match-map').value,stage:$('#war-stage')?.value||undefined,entry:'manual',rows:blankRows()};redrawReview();};bindReview();showSources();}if(page==='results'&&$('#match-select'))$('#match-select').onchange=e=>{selected=e.target.value;render();};}
+function bind(){if(page==='upload'){$('#scan').onclick=()=>scan();$('#manual').onclick=async()=>{if(draft&&!await confirmAction({title:'Start fresh?',message:'This will replace the current results with an empty match.',accept:'Start fresh',cancel:'Keep results'}))return;clearImages();draft={id:uid(),name:$('#match-name').value,map:$('#match-map').value,stage:$('#war-stage')?.value||undefined,entry:'manual',rows:blankRows()};redrawReview();};bindReview();showSources();}if(page==='results'&&$('#match-select'))$('#match-select').onchange=e=>{selected=e.target.value;render();};}
 
 // The screenshots behind the current results: always visible above the check, each one can be viewed
 // full size (and zoomed) or have its result panels adjusted.
@@ -513,7 +543,6 @@ function openSource(i,region){
 
 function mapChosen(){const map=$('#match-map');if(map&&!map.value){toast('Choose the map for this match first.','error');map.focus();return false;}return true;}
 async function scan(skipConfirm=false){
-  if(!mapChosen())return;
   if((typeof WarTournament==='undefined'?state.teams:WarTournament.availableTeams(state,$('#war-stage')?.value||'A')).length<12)return toast('Add the 12 teams on the Tournament page before reading a match.','error');
   const files=[...$('#screenshots').files];
   if(!files.length)return toast('Select your result screenshots first.','error');
@@ -533,7 +562,7 @@ async function scan(skipConfirm=false){
     progress[index]=Math.max(progress[index],Math.min(1,value));
     const overall=progress.reduce((sum,n)=>sum+n,0)/files.length;
     $('#ocr-progress').value=overall;$('#ocr-status').textContent='Reading screenshots · '+Math.round(overall*100)+'%';
-    markScanItem(index,progress[index]);const bar=$('#scan-meter-bar');if(bar)bar.style.width=Math.max(4,overall*100)+'%';
+    markScanItem(index,progress[index]);const bar=$('#scan-meter-bar');if(bar){bar.style.width=Math.max(4,overall*100)+'%';bar.parentElement.classList.toggle('is-working',overall<1);}
   };
   try{
     await WarOCRLearning.load().catch(e=>console.warn('Reviewed OCR examples unavailable:',e));
@@ -580,6 +609,9 @@ async function scan(skipConfirm=false){
     // or blurred copies can be misread with high confidence, so those always get the organizer's check.
     const fullSize=images.every(s=>{const w=s.image.naturalWidth||0,h=s.image.naturalHeight||0;return Math.max(w,h)>=1400&&Math.min(w,h)>=640;});
     const sure=draft.stage&&draft.rows.length===12&&draft.rows.every(r=>r.confirmed&&r.teamId)&&new Set(draft.rows.map(r=>r.teamId)).size===12&&$('#match-name').value.trim();
+    if(sure&&fullSize&&!($('#match-map').value||draft.map)){
+      setMatchLoading(false);busy=false;$('#ocr-status').textContent='All 12 teams read with confidence · choose the map to save.';redrawReview();toast('All 12 teams read. Choose the map, then save.');$('#save-map')?.focus();return;
+    }
     if(sure&&fullSize){
       setMatchLoading(false);busy=false;$('#ocr-status').textContent='All 12 teams read with confidence · saving…';redrawReview();await finalize(true);return;
     }
@@ -721,9 +753,9 @@ function setMatchLoading(active){
 // Reading progress stays on the page: one line per screenshot, elapsed time, and a way out.
 function showScanCard(files){
   const host=$('#review');if(!host)return;const started=Date.now();
-  host.innerHTML=`<section class="scan-card" id="scan-card"><div class="scan-card-head"><div><h2>Reading ${files.length} screenshot${files.length===1?'':'s'}</h2><p id="scan-card-note" aria-live="polite">Usually 5 to 15 seconds per screenshot.</p></div><button type="button" id="scan-cancel">Cancel</button></div><div class="scan-meter" aria-hidden="true"><span id="scan-meter-bar"></span></div><ol class="scan-list">${files.map((f,i)=>`<li id="scan-item-${i}" class="is-waiting">${images[i]?.url?`<img src="${images[i].url}" alt="">`:''}<span class="scan-name">${esc(f.name)}</span><span class="scan-state">Waiting</span></li>`).join('')}</ol></section>`;
+  host.innerHTML=`<section class="scan-card" id="scan-card"><div class="scan-card-head"><div><h2>Reading ${files.length} screenshot${files.length===1?'':'s'}</h2><p id="scan-card-note" aria-live="polite">Starting…</p></div><button type="button" id="scan-cancel">Cancel</button></div><div class="scan-meter is-working" aria-hidden="true"><span id="scan-meter-bar"></span></div><ol class="scan-list">${files.map((f,i)=>`<li id="scan-item-${i}" class="is-waiting">${images[i]?.url?`<img src="${images[i].url}" alt="">`:''}<span class="scan-name"><b>${i+1}.</b> ${esc(f.name)}</span><span class="scan-state">Waiting</span></li>`).join('')}</ol></section>`;
   $('#scan-cancel').onclick=()=>{scanControl?.abort();$('#scan-cancel').disabled=true;$('#scan-card-note').textContent='Stopping after the current step…';};
-  clearInterval(scanTimer);scanTimer=setInterval(()=>{const note=$('#scan-card-note'),seconds=Math.round((Date.now()-started)/1000);if(note&&!$('#scan-cancel')?.disabled)note.textContent=`${seconds} s so far · usually 5 to 15 seconds per screenshot`;},1000);
+  clearInterval(scanTimer);scanTimer=setInterval(()=>{const note=$('#scan-card-note'),seconds=Math.round((Date.now()-started)/1000);if(note&&!$('#scan-cancel')?.disabled)note.textContent=`${seconds} s so far · ${document.querySelectorAll('.scan-list .is-done').length} of ${files.length} read`;},1000);
   host.querySelector('#scan-card').scrollIntoView({block:'nearest'});
 }
 function markScanItem(index,value){

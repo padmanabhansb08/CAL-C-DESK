@@ -216,7 +216,7 @@ def security_headers(headers, path=''):
            "img-src 'self' data: blob: https://*.razorpay.com; "
            "connect-src 'self' https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://api.razorpay.com https://lumberjack.razorpay.com; "
            # Razorpay's payment window is a frame on our page.
-           "frame-src https://checkout.razorpay.com https://api.razorpay.com; "
+           "frame-src 'self' https://checkout.razorpay.com https://api.razorpay.com; "
            "worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors " + ("'self'" if framed else "'none'"))
     name = ('Content-Security-Policy-Report-Only' if os.environ.get('CSP_REPORT_ONLY') == '1'
             else 'Content-Security-Policy')

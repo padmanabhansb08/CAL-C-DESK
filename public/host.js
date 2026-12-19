@@ -7,7 +7,9 @@
  let state=null,stats=null,last='',held=false,heldData=null,loading=false,page=0,chosen='';const size=12;
  const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const fmt=v=>Number(v).toFixed(1),move=t=>t.change===null?'NEW':t.change>0?'<span class="material-symbols-outlined icon-sm move-up" aria-hidden="true">arrow_upward</span> '+t.change:t.change<0?'<span class="material-symbols-outlined icon-sm move-down" aria-hidden="true">arrow_downward</span> '+Math.abs(t.change):'—';
- const LABEL={all:'All saved matches',A:'Set A · Qualifier',B:'Set B · Qualifier',C:'Set C · Semi-final',finals:'Clash Squad finals'};
+ const NAMES={all:'All saved matches',A:'Set A · Qualifier',B:'Set B · Qualifier',C:'Set C · Semi-final',finals:'Clash Squad finals'};
+ // A single tournament (no second group) is not a "qualifier": it is just the tournament.
+ const LABEL=new Proxy(NAMES,{get:(names,set)=>set==='A'&&state&&!(state.war?.groups?.B||[]).length&&!state.war?.qualified?.A?'Tournament':names[set]});
  function activeStage(){
   const w=state.war;if(!w)return 'all';if(w.qualified?.C?.length)return 'finals';
   // Same rule as War manager: the first set that has no confirmed qualifiers, not whichever set was saved last.
@@ -38,7 +40,8 @@
   stats=HostStats.analyze(scoped,WarOverall.aggregate);const {teams,players,stories,latest}=stats;
   const count=scoped.matches.length;
   $('#match-context').textContent=count?`${count} saved ${count===1?'match':'matches'} · Through ${latest.name} · ${latest.map}${set==='all'?' · includes practice and every set':''}`:'No saved matches in this stage yet';
-  $('#summary').innerHTML=metrics([['Points leader',teams[0]?.teamName||'—'],['Lead margin',teams.length>1?(teams[0].total-teams[1].total)+' pts':'—'],['Latest Booyah',latest?.rows.find(r=>r.placement===1)?teamName(latest.rows.find(r=>r.placement===1).teamId):'—'],['Total kills',teams.reduce((n,t)=>n+t.kills,0)]]);
+  const level=teams.filter(t=>t.rank===1);
+  $('#summary').innerHTML=metrics([[level.length>1?'Joint leaders':'Points leader',level.map(t=>t.teamName).join(' & ')||'—'],['Lead margin',teams.length>1?(teams[0].total-teams[1].total)+' pts':'—'],['Latest Booyah',latest?.rows.find(r=>r.placement===1)?teamName(latest.rows.find(r=>r.placement===1).teamId):'—'],['Total kills',teams.reduce((n,t)=>n+t.kills,0)]]);
   const pages=Math.max(1,Math.ceil(teams.length/size));page=Math.min(page,pages-1);
   $('#page-buttons').replaceChildren();if(pages>1)for(let i=0;i<pages;i++){const button=document.createElement('button');button.type='button';button.textContent=`${i*size+1}–${Math.min((i+1)*size,teams.length)}`;button.setAttribute('aria-pressed',String(page===i));button.onclick=()=>{page=i;render();};$('#page-buttons').append(button);}
   const shown=teams.slice(page*size,(page+1)*size);$('#table-range').textContent=teams.length?`Teams ${page*size+1}–${page*size+shown.length} of ${teams.length}`:'Awaiting results';
@@ -63,5 +66,7 @@
  $('#freeze').onclick=()=>{held=!held;$('#freeze').setAttribute('aria-pressed',String(held));$('#freeze').innerHTML=held?'<span class="material-symbols-outlined icon-sm" aria-hidden="true">play_arrow</span> <span>Resume updates</span>':'<span class="material-symbols-outlined icon-sm" aria-hidden="true">pause</span> <span>Hold updates</span>';$('#connection').textContent=held?'Updates held':'Refreshing…';
   if(!held){if(heldData){apply(heldData);heldData=null;}refresh();}};
  $('#broadcast').onclick=()=>{const p=new URLSearchParams();if(key)p.set('key',key);p.set('screen','1');if(mode!=='auto')p.set('stage',mode);window.open('/host.html#'+p,'_blank','noopener');};
- refresh();setInterval(refresh,10000);
+ // Results reach the screen within a few seconds of saving. A hidden tab stops asking, and catches up when shown.
+ refresh();setInterval(()=>{if(!document.hidden)refresh();},3000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
 })();

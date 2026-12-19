@@ -52,13 +52,16 @@ const server=http.createServer((req,res)=>{
     assert.match(await page.locator('.page-meta').textContent(),/1 of 6 matches played/);
     assert.equal(await page.locator('.war-table tbody tr').count(),12,'All 12 teams are listed');
     assert.equal(await page.locator('.champion').count(),0,'No winner before the sixth match');
-    // The sixth match completes the set: winner shown, no more matches, the one action is a new set.
+    // The sixth match completes the set: winner shown, no more matches, the results come first.
     for(const id of ['a2','a3','a4','a5','a6'])remote.matches.push(match('A',id));
     await page.getByRole('button',{name:'Refresh saved data',exact:true}).click();
     await page.locator('.champion').waitFor();
     assert.equal(await page.locator('.champion-name').textContent(),'FFK Team 01');
     assert.equal(await page.getByRole('button',{name:/^Add match/}).count(),0,'A full set takes no more matches');
-    assert.equal(await page.locator('.page-actions').getByRole('button',{name:'Start a new tournament',exact:true}).count(),1);
+    // A finished set leads with its results; starting over stays at the bottom of the page, not in the header.
+    assert.equal(await page.locator('.page-actions').getByRole('button',{name:'Download final table',exact:true}).count(),1);
+    assert.equal(await page.locator('.page-actions').getByRole('button',{name:'Start a new tournament',exact:true}).count(),0);
+    assert.equal(await page.locator('.war-tools summary').textContent(),'Start a new tournament');
     await page.evaluate(()=>warNew('A'));
     await page.getByText('All six matches are saved. Start a new tournament to continue.',{exact:true}).waitFor();
     // Standings: the overall table is in front, every match is one tap away, and the points table is one tap to download.
@@ -76,10 +79,10 @@ const server=http.createServer((req,res)=>{
     await page.evaluate(()=>closeModal());
     await page.evaluate(()=>localStorage.setItem('ffk-export-last-labels-v1',JSON.stringify({week:'03',highlight:6})));
     let [one]=await Promise.all([page.waitForEvent('download'),page.locator('[data-quick-table]').first().click()]);
-    assert.equal(one.suggestedFilename(),'00-overall-points-table.png','One tap downloads the overall table');
+    assert.match(one.suggestedFilename(),/^\d{4}-\d{2}-\d{2}-overall-points-table\.png$/,'One tap downloads the overall table, named with its date');
     assert.equal(fs.readFileSync(await one.path()).subarray(1,4).toString(),'PNG','It is a real picture');
     const [many]=await Promise.all([page.waitForEvent('download',{timeout:60000}),page.getByRole('button',{name:'All tables · zip'}).click()]);
-    assert.equal(many.suggestedFilename(),'points-tables.zip');
+    assert.match(many.suggestedFilename(),/^\d{4}-\d{2}-\d{2}-all-points-tables\.zip$/);
     const zip=fs.readFileSync(await many.path()),end=zip.length-22;
     assert.equal(zip.readUInt32LE(end),0x06054b50,'A valid zip');assert.equal(zip.readUInt16LE(end+10),7,'Overall plus six match tables in one zip');
     const names=[];for(let at=zip.readUInt32LE(end+16),n=0;n<7;n++){const len=zip.readUInt16LE(at+28);names.push(zip.subarray(at+46,at+46+len).toString());at+=46+len;}

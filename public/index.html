@@ -20,21 +20,21 @@ var earlySession=fetch('/api/session').then(function(r){return r.json()}).catch(
 window.earlyApi={session:earlySession,state:earlySession.then(function(s){return s&&s.authenticated?fetch('/api/state').then(function(r){return r.ok?r.json():null}):null}).catch(function(){return null})};
 </script>
 <link rel="stylesheet" href="fonts.css?v=1">
-<link rel="stylesheet" href="app.css?v=11">
-<link rel="stylesheet" href="desk.css?v=3">
+<link rel="stylesheet" href="app.css?v=14">
+<link rel="stylesheet" href="desk.css?v=4">
 <link rel="stylesheet" href="brand-switch.css?v=1">
 <script src="brand.js?v=1"></script>
 <script src="icons.js?v=2"></script>
 <script src="zip-files.js?v=1" defer></script>
 <!-- The screenshot reader and the export tools load when those pages open (see loadModules in app.js). -->
 <script src="account.js?v=2" defer></script>
-<script src="app.js?v=50" defer></script>
+<script src="app.js?v=52" defer></script>
 <script src="overall.js?v=3" defer></script>
-<script src="workspace.js?v=24" defer></script>
+<script src="workspace.js?v=25" defer></script>
 <script src="graphs.js?v=3" defer></script>
 <script src="results.js?v=1" defer></script>
-<script src="tournament.js?v=7" defer></script>
-<script src="war.js?v=8" defer></script>
+<script src="tournament.js?v=8" defer></script>
+<script src="war.js?v=9" defer></script>
 <script src="profile.js?v=1" defer></script>
 <script src="boot.js?v=1" defer></script>
 </head>

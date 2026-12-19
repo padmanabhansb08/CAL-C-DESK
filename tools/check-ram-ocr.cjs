@@ -27,10 +27,13 @@ const manualOther={...manual[1],playerId:'ram-2',name:'FFK ZORO'};assert.equal(o
 // One correction is enough: a close misreading of the corrected spelling is found again, an unrelated name is not.
 assert.ok(ocr.playerSimilarity('FKTUmsUT FZ',teams[0].players[1])>=.97,'A close misreading of a corrected spelling is the same player');
 assert.ok(ocr.playerSimilarity('Qwerty Zxcv',teams[0].players[1])<.5);
-// Rows the organizer touched teach their read names even when nobody opened the player dropdown; untouched rows teach nothing.
-const touched=structuredClone([ram]),pick=[{rawName:'Z9QxKzv',name:'FFK RAM',playerId:'ram-0'},{rawName:'FFK BALA',name:'FFK BALA',playerId:'ram-1'}];
+// Only a player the organizer picked by hand teaches a spelling. Picking just the team (which may be a team forced into the
+// last free place) teaches nothing, and a reading that is another team's player is never learned.
+const touched=structuredClone([ram,vini]),pick=[{rawName:'Z9QxKzv',name:'FFK RAM',playerId:'ram-0'},{rawName:'FFK BALA',name:'FFK BALA',playerId:'ram-1'}];
 assert.equal(ocr.rememberAliases(touched,[{teamId:'ram',confirmed:true,players:pick}]),0,'An untouched row teaches nothing');
-assert.equal(ocr.rememberAliases(touched,[{teamId:'ram',confirmed:true,hostTouched:true,players:pick}]),1,'A touched row teaches the spelling that was not already recognised');
+assert.equal(ocr.rememberAliases(touched,[{teamId:'ram',confirmed:true,hostTouched:true,players:pick}]),0,'Picking only the team teaches nothing');
+assert.equal(ocr.rememberAliases(touched,[{teamId:'ram',confirmed:true,hostTouched:true,players:[{...pick[0],identityEdited:true}]}]),1,'A hand-picked player teaches the spelling that was not already recognised');
+assert.equal(ocr.rememberAliases(touched,[{teamId:'ram',confirmed:true,hostTouched:true,players:[{rawName:'FFK VINI',name:'FFK ZORO',playerId:'ram-2',identityEdited:true}]}]),0,"Another team's player is never learned as this player's spelling");
 // A failed save must roll back newly learned aliases; retry should keep them after success.
 const context=vm.createContext({console,structuredClone,WarOCR:ocr,WarTournament:require('../public/tournament.js'),crypto:require('node:crypto').webcrypto,setTimeout,clearTimeout,URL,Blob,
  document:{querySelector:sel=>sel==='#match-name'?{value:'Test match'}:sel==='#match-map'?{value:'Bermuda'}:null},window:{addEventListener(){}},

@@ -45,7 +45,7 @@
     try{const latest=await prior.api('state');if($('#modal')?.open||busy)return;lastRemote=JSON.stringify(latest);const changed=JSON.stringify(latest)!==JSON.stringify(state);state=latest;const status=$('#sync-status');if(status)status.textContent='Up to date';if(changed&&!draft&&!$('#modal')?.open&&page!=='wheel')render();else if(changed&&draft&&manual)redrawReview();if(manual)toast('Workspace refreshed');}
     catch(e){const status=$('#sync-status');if(status)status.textContent=e.expired?'Signed out':'Offline · retry refresh';if(manual&&!e.expired)toast(e.message,'error');}finally{syncing=false;}
   };
-  go=function(next){if(busy)return toast('Wait for screenshot reading to finish.','warning');remember();page=next;render();refreshWorkspace();};
+  go=function(next){if(busy)return toast('Wait for screenshot reading to finish.','warning');remember();if(next!==page)dismissToast();page=next;render();refreshWorkspace();};
   window.resumeMatchDraft=function(){const stored=savedDraft();if(!stored?.draft)return toast('No saved draft found.','error');draft=stored.draft;draft.rows.forEach(row=>{if(!valid(row))row.confirmed=false;});page='upload';reviewMode='pending';render();};
   const MAPS=['Bermuda','NexTerra','Purgatory','Kalahari','Solara','Alpine'];
   function stagePicker(stage){
@@ -57,7 +57,7 @@
     const reviewed=draft?.rows.filter(r=>r.confirmed).length||0;
     return header('Match workflow',draft?'Check match results':'New match')+`<ol class="workflow"><li class="${draft?'done':'current'}"><b>1</b> Upload</li><li class="${draft?'current':''}"><b>2</b> Check results</li><li class="${reviewed===12?'current':''}"><b>3</b> Save & export</li></ol>
       <details class="panel intake-panel comfort-intake" ${draft?'':'open'}><summary>${draft?'Match setup & screenshots':'Set up this match'}</summary>
-      <p class="comfort-intake-intro">Pick the map, then add the final result screenshots.</p>
+      <p class="comfort-intake-intro">Add the final result screenshots. You can pick the map while they are read.</p>
       <div class="form-grid comfort-match-fields">${stagePicker(draft?.stage||'')}<label>Match name<input id="match-name" maxlength="70" value="${esc((draft?.name||'Match '+(state.matches.length+1)).replace(/^Set [ABC] · /,''))}" placeholder="For example, Match 1"></label><label>Map<select id="match-map" aria-label="Map played in this match" required><option value="" ${draft?.map?'':'selected'} disabled>Choose the map…</option>${MAPS.map(map=>`<option ${draft?.map===map?'selected':''}>${map}</option>`).join('')}</select></label></div>      <div class="comfort-set-context" id="comfort-set-context" role="status"></div>
       <div class="dropzone" id="dropzone"><label for="screenshots" class="upload-picker"><span class="upload-symbol">${uiIcon('upload_file',{size:'lg'})}</span><strong>Add your match screenshots</strong><span>Drop images or a .zip here, or tap to choose</span></label><p class="comfort-upload-help">Cover all 12 placements. Overlapping screenshots are okay.</p><input id="screenshots" class="native-file-input" aria-label="Result screenshots" type="file" accept="image/png,image/jpeg,image/webp,.zip,application/zip" multiple ${busy?'disabled':''}><p id="file-summary" class="caption"></p><div id="selected-previews" class="selected-previews" aria-label="Selected screenshot previews" hidden></div></div>
       <div class="actions comfort-intake-actions"><button type="button" id="scan" class="primary brand-main-action" disabled>Read screenshots →</button></div><p class="comfort-file-status" id="comfort-file-status" aria-live="polite"></p>
@@ -106,7 +106,7 @@
   const LABEL={confirmed:'Confirmed',ready:'Looks right',check:'Check'};
   function problems(r){
     const out=[],team=teamOf(r);
-    if(!team)out.push('Pick the team');
+    if(!team)out.push(draft.stage&&untouched(r)?'Not in your screenshots: add the screenshot that shows this place, or pick the team and type the kills':'Pick the team');
     else if(draft.rows.some(x=>x!==r&&x.teamId===r.teamId))out.push('This team is also at another place');
     else if(outsideSet(r))out.push('This team is not playing in Set '+draft.stage);
     if(team){
@@ -151,7 +151,7 @@
         <label class="desk-name"><span class="sr-only">Placement ${r.placement}, player ${j+1}</span><select data-player="${i},${j}" ${team?'':'disabled'}><option value="">${team?'Pick player…':'Pick the team first'}</option>${options}<option value="__sub" ${p.isSubstitute?'selected':''}>Someone else (substitute)</option></select></label>
         <label class="desk-kills"><input data-kills="${i},${j}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" enterkeyhint="done" value="${p.kills??''}" placeholder="?" aria-label="Placement ${r.placement}, player ${j+1} kills" aria-invalid="${missing}"><span aria-hidden="true">kills</span></label>
       </div>
-      ${p.isSubstitute?`<label class="desk-sub">Substitute name<input data-sub-name="${i},${j}" maxlength="90" value="${esc(p.name)}"></label>`:''}
+      ${p.isSubstitute?`<label class="desk-sub">Substitute name<input data-sub-name="${i},${j}" maxlength="90" value="${esc(p.name)}" placeholder="${esc(p.rawName?'Read as '+p.rawName+' · type the real name':'Type the player’s name')}" aria-invalid="${!p.name.trim()}"></label>`:''}
     </div>`;
   }
   function rowHead(r,i){
@@ -165,7 +165,7 @@
       <span class="desk-status desk-status-${s}">${ICON[s]}<span>${LABEL[s]}</span></span>
       ${open?`<label class="desk-team"><span class="sr-only">Team that finished #${r.placement}</span><select data-team="${i}"><option value="">Pick the team…</option>${teamOptions}</select></label>`:`<strong class="desk-team-name">${r.noResult?'No result submitted':esc(team?.name||'No team')}</strong>`}
       ${r.noResult?'':`<span class="desk-sum"><span><b>${sum.kills??'–'}</b> kills</span><span><b>${sum.points??'–'}</b> pts</span></span>`}
-      ${s==='confirmed'?`<button type="button" class="desk-edit" data-edit="${i}" aria-label="Change placement ${r.placement}">Change</button>`:`<span class="desk-actions"><button type="button" class="desk-confirm${s==='ready'?' is-ready':''}" data-confirm="${i}" aria-label="Confirm placement ${r.placement}">Confirm</button><button type="button" class="desk-noresult" data-noresult="${i}" aria-label="No team at placement ${r.placement}">No team here</button></span>`}
+      ${s==='confirmed'?`<button type="button" class="desk-edit" data-edit="${i}" aria-label="Change placement ${r.placement}">Change</button>`:`<span class="desk-actions"><button type="button" class="desk-confirm${s==='ready'?' is-ready':''}" data-confirm="${i}" aria-label="Confirm placement ${r.placement}">Confirm</button>${draft.stage?'':`<button type="button" class="desk-noresult" data-noresult="${i}" aria-label="No team at placement ${r.placement}">No team here</button>`}</span>`}
     </div>${s==='check'?`<p class="desk-why">${problems(r).map(esc).join(' · ')}</p>`:''}`;
   }
   function deskRow(r,i){
@@ -190,12 +190,15 @@
         ${c.check?'<button type="button" id="desk-next-check">Next to check →</button>':''}
         <label class="desk-toggle"><input type="checkbox" id="desk-one" ${oneAtATime?'checked':''}> One team at a time</label>
         ${oneAtATime?'':`<label class="desk-toggle"><input type="checkbox" id="desk-hide-confirmed" ${hideConfirmed?'checked':''}> Hide confirmed</label>`}
-        <details class="desk-more"><summary>More</summary><div><button type="button" onclick="rematchDraft()">Match names again</button>${draft.rows.some(untouched)?`<button type="button" id="desk-skip-empty">Mark ${draft.rows.filter(untouched).length} empty placement${draft.rows.filter(untouched).length===1?'':'s'} as No result</button>`:''}<button type="button" onclick="exportOCRExamples()">Export reviewed OCR examples</button></div></details>
+        <details class="desk-more"><summary>More</summary><div><button type="button" onclick="rematchDraft()">Match names again</button>${draft.rows.some(untouched)&&!draft.stage?`<button type="button" id="desk-skip-empty">Mark ${draft.rows.filter(untouched).length} empty placement${draft.rows.filter(untouched).length===1?'':'s'} as No result</button>`:''}<button type="button" onclick="exportOCRExamples()">Export reviewed OCR examples</button></div></details>
       </div>${jumpList()}`;
   }
+  // The map is needed to save, not to read: reading starts at once and the map can be picked here meanwhile.
+  window.pickSaveMap=value=>{const map=$('#match-map');if(map)map.value=value;if(draft)draft.map=value;remember();const save=document.querySelector('.desk-save');if(save)save.innerHTML=saveBar();document.querySelector('.desk-save .primary:not([disabled])')?.focus();};
   function saveBar(){
-    const c=counts(),total=draft.rows.length,left=total-c.confirmed;
-    return `<div><strong>${c.confirmed}/${total} teams confirmed</strong><span id="draft-status" class="caption">Your progress is kept on this device</span></div><div class="actions"><button type="button" onclick="discard()" class="danger">Discard draft</button><button type="button" class="primary" onclick="finalize()" ${left?'disabled':''}>${left?`Save results · ${left} to confirm`:'Save results →'}</button></div>`;
+    const c=counts(),total=draft.rows.length,left=total-c.confirmed,map=$('#match-map')?.value||draft.map;
+    const mapPick=map?'':`<label class="save-map">Map <select id="save-map" onchange="pickSaveMap(this.value)" aria-label="Map played in this match (needed to save)"><option value="" selected disabled>Choose…</option>${MAPS.map(m=>`<option>${m}</option>`).join('')}</select></label>`;
+    return `${mapPick}<div><strong>${c.confirmed}/${total} teams confirmed</strong><span id="draft-status" class="caption">Your progress is kept on this device</span></div><div class="actions"><button type="button" onclick="discard()" class="danger">Discard draft</button><button type="button" class="primary" onclick="finalize()" ${left?'disabled':''}>${left?`Save results · ${left} to confirm`:'Save results →'}</button></div>`;
   }
   review=function(){
     // Keep the current placement when navigating the same draft, but never carry progress/Undo
@@ -254,30 +257,35 @@
   // Once the organizer's change leaves a placement complete and clean ("Looks right"), it needs no second
   // look: confirm it and move to the next one still open. "Undo" in the bar reopens it.
   function settleEdit(i){const r=draft.rows[i];if(r&&!r.confirmed&&stateOf(r)==='ready')confirmAndNext(i);}
+  function markNoResult(r){if(!r.noResultKept)r.noResultKept=structuredClone({teamId:r.teamId,players:r.players,flags:r.flags||[],warnings:r.warnings||[]});r.noResult=true;r.confirmed=true;r.teamId='';r.players.forEach(p=>{p.playerId='';p.kills=null;p.isSubstitute=false;});r.flags=[];r.warnings=[];}
+  function reopen(r){r.confirmed=false;if(r.noResult&&r.noResultKept)Object.assign(r,structuredClone(r.noResultKept));r.noResult=false;delete r.noResultKept;}
   function bindBar(){
     const ready=$('#desk-confirm-ready');if(ready)ready.onclick=()=>{const done=[];draft.rows.forEach((r,i)=>{if(stateOf(r)==='ready'){r.confirmed=true;r.warnings=[];done.push(i);}});lastBulk=done;lastConfirmed=null;redrawReview();toast(done.length+' team'+(done.length===1?'':'s')+' confirmed.'+(counts().check?' Now check the ones marked “Check”.':''));const first=draft.rows.findIndex(r=>!r.confirmed);if(first>=0)focusNeed(first);};
-    const skip=$('#desk-skip-empty');if(skip)skip.onclick=()=>{const done=[];draft.rows.forEach((r,i)=>{if(untouched(r)){r.noResult=true;r.confirmed=true;r.flags=[];r.warnings=[];done.push(i);}});lastBulk=done;lastConfirmed=null;redrawReview();toast(done.length+' empty placement'+(done.length===1?'':'s')+' marked No result. Those teams stay missing, not zero.');};
-    const undo=$('#desk-undo-bulk');if(undo)undo.onclick=()=>{(lastBulk||[]).forEach(i=>{draft.rows[i].confirmed=false;draft.rows[i].noResult=false;});const n=lastBulk?.length||0;lastBulk=null;redrawReview();toast(n+' confirmation'+(n===1?'':'s')+' undone.');};
+    const skip=$('#desk-skip-empty');if(skip)skip.onclick=()=>{const done=[];draft.rows.forEach((r,i)=>{if(untouched(r)){markNoResult(r);done.push(i);}});lastBulk=done;lastConfirmed=null;redrawReview();toast(done.length+' empty placement'+(done.length===1?'':'s')+' marked No result. Those teams stay missing, not zero.');};
+    const undo=$('#desk-undo-bulk');if(undo)undo.onclick=()=>{(lastBulk||[]).forEach(i=>reopen(draft.rows[i]));const n=lastBulk?.length||0;lastBulk=null;redrawReview();toast(n+' confirmation'+(n===1?'':'s')+' undone.');};
     const next=$('#desk-next-check');if(next)next.onclick=()=>{const i=draft.rows.findIndex(r=>stateOf(r)==='check');if(i>=0)focusNeed(i);};
     const hide=$('#desk-hide-confirmed');if(hide)hide.onchange=()=>{hideConfirmed=hide.checked;redrawReview();};
     const one=$('#desk-one');if(one)one.onchange=()=>{oneAtATime=one.checked;oneAtATimeExplicit=true;redrawReview();focusNeed(currentRow);};
     document.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>focusNeed(+b.dataset.jump));
-    const undoOne=$('#desk-undo-one');if(undoOne)undoOne.onclick=()=>{const i=lastConfirmed;draft.rows[i].confirmed=false;draft.rows[i].noResult=false;lastConfirmed=null;redrawReview();focusNeed(i);toast('Placement '+draft.rows[i].placement+' is open again.');};
+    const undoOne=$('#desk-undo-one');if(undoOne)undoOne.onclick=()=>{const i=lastConfirmed;reopen(draft.rows[i]);lastConfirmed=null;redrawReview();focusNeed(i);toast('Placement '+draft.rows[i].placement+' is open again.');};
   }
   function bindRow(row){
     row.querySelectorAll('[data-evidence]').forEach(el=>el.onclick=()=>{const [i,j]=el.dataset.evidence.split(',').map(Number);openEvidence(i,j);});
     row.querySelectorAll('[data-confirm]').forEach(el=>el.onclick=()=>confirmAndNext(+el.dataset.confirm));
-    row.querySelectorAll('[data-edit]').forEach(el=>el.onclick=()=>{const i=+el.dataset.edit;draft.rows[i].confirmed=false;draft.rows[i].noResult=false;lastBulk=null;lastConfirmed=null;currentRow=i;redrawKeeping(`[data-kills="${i},0"]`);});
-    row.querySelectorAll('[data-noresult]').forEach(el=>el.onclick=()=>{const i=+el.dataset.noresult,r=draft.rows[i];r.noResult=true;r.confirmed=true;r.teamId='';r.players.forEach(p=>{p.playerId='';p.kills=null;p.isSubstitute=false;});r.flags=[];r.warnings=[];lastBulk=null;lastConfirmed=i;redrawReview();focusNext(i);});
+    row.querySelectorAll('[data-edit]').forEach(el=>el.onclick=()=>{const i=+el.dataset.edit;reopen(draft.rows[i]);lastBulk=null;lastConfirmed=null;currentRow=i;redrawKeeping(`[data-kills="${i},0"]`);});
+    row.querySelectorAll('[data-noresult]').forEach(el=>el.onclick=()=>{const i=+el.dataset.noresult,r=draft.rows[i];markNoResult(r);lastBulk=null;lastConfirmed=i;redrawReview();focusNext(i);});
     row.querySelectorAll('[data-team]').forEach(el=>el.onchange=()=>{
       const i=+el.dataset.team,r=draft.rows[i];r.teamId=el.value;r.confirmed=false;r.hostTouched=true;
       r.players.forEach(p=>{p.playerId='';p.isSubstitute=false;p.identityEdited=false;p.name=p.rawName||p.name;});
-      const team=teamOf(r);if(team)WarOCR.matchTeam(r.players,[team],{trustedTeamId:team.id});applySubstitutes(r);r.flags=[];lastBulk=null;redrawReview();focusNeed(i);settleEdit(i);
+      const team=teamOf(r);
+      if(team&&draft.entry==='manual')r.players.forEach((p,j)=>{const x=team.players[j];if(x){p.playerId=x.id;p.name=x.name;p.matchScore=1;}});
+      else if(team)WarOCR.matchTeam(r.players,[team],{trustedTeamId:team.id});
+      applySubstitutes(r);r.flags=[];lastBulk=null;redrawReview();focusNeed(i);settleEdit(i);
     });
     row.querySelectorAll('[data-player]').forEach(el=>el.onchange=()=>{
       const [i,j]=el.dataset.player.split(',').map(Number),r=draft.rows[i],chosen=teamOf(r)?.players.find(p=>p.id===el.value),player=r.players[j];
       player.rawName=player.rawName||player.name;player.identityEdited=!!chosen||el.value==='__sub';player.playerId=chosen?.id||'';if(chosen)player.matchScore=1;else delete player.matchScore;player.isSubstitute=false;player.name=chosen?.name||player.rawName||player.name;
-      if(el.value==='__sub'){player.playerId='';applySubstitutes(r);}
+      if(el.value==='__sub'){player.playerId='';applySubstitutes(r);player.name='';}
       if(r.flags)r.flags=r.flags.filter(f=>f.player!==j);
       r.hostTouched=true;r.confirmed=false;lastBulk=null;redrawKeeping(el.value==='__sub'?`[data-sub-name="${i},${j}"]`:`[data-kills="${i},${j}"]`);settleEdit(i);
     });
@@ -345,7 +353,8 @@
     }
   };
   render=function(){remember();clearUploadPreviews();prior.render();};
-  finalize=async function(){remember();if(draft?.rows.some(row=>!valid(row))){draft.rows.forEach(row=>{if(!valid(row))row.confirmed=false;});redrawReview();return toast('Check the flagged teams, registered players and kill counts before saving.','error');}await prior.finalize();if(!draft){forget();pendingFiles=[];}};
+  finalize=async function(...args){remember();if(draft?.rows.some(row=>!valid(row))){draft.rows.forEach(row=>{if(!valid(row))row.confirmed=false;});redrawReview();return toast('Check the flagged teams, registered players and kill counts before saving.','error');}await prior.finalize(...args);if(!draft){forget();pendingFiles=[];}};
+  window.forgetMatchDraft=()=>{forget();pendingFiles=[];};
   discard=async function(){await prior.discard();if(!draft){forget();pendingFiles=[];render();}};
   logout=async function(){remember();if(busy)return toast('Wait for reading to finish.','warning');try{await api('logout',{});draft=null;clearImages();pendingFiles=[];await init();}catch(e){toast(e.message,'error');}};
   window.addEventListener('focus',()=>refreshWorkspace());

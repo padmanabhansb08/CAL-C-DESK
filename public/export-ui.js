@@ -7,21 +7,31 @@ function rememberLabels(match,labels){try{const all=JSON.parse(localStorage.getI
 function posterRows(match){return teamRowsFor(match).slice(0,12).map(r=>{const s=score(r);return {name:r.teamName,place:s.placement,kills:s.kills,total:s.total,wins:match.isOverall?r.wins:r.placement===1?1:0,matches:match.isOverall?r.matches:undefined,rank:r.rank};});}
 function teamRowsFor(match){return window.resultTeamRows?resultTeamRows(match):rankedRows(match);}
 function downloadBlob(blob,name){const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}
-function downloadCanvas(canvas,name,format){if(format==='pdf')downloadBlob(scoreboardPDF(canvas),name+'.pdf');else{const link=document.createElement('a');link.download=name+'.png';link.href=canvas.toDataURL('image/png');link.click();}}
+function shareAction(blob,name){
+  try{const file=new File([blob],name,{type:blob.type||'application/octet-stream'});
+    if(!navigator.canShare?.({files:[file]})||!matchMedia('(pointer: coarse)').matches)return [];
+    return [{label:'Share',run:()=>navigator.share({files:[file],title:name}).catch(e=>{if(e.name!=='AbortError')toast('Could not share: '+e.message,'error');})}];}catch{return [];}
+}
+function downloadCanvas(canvas,name,format){if(format==='pdf'){const blob=scoreboardPDF(canvas);downloadBlob(blob,name+'.pdf');return blob;}canvas.toBlob(blob=>{if(!blob)return;downloadBlob(blob,name+'.png');const share=shareAction(blob,name+'.png');if(share.length)toast('Downloaded '+name+'.png','success',share);},'image/png');}
+// File names say what and when: event, scope and the match date, so a folder of downloads sorts itself.
+function exportStem(match){const day=IST_DAY.format(new Date(match.created||Date.now()));return day+'-'+(match.isOverall?'overall':String(state.matches.indexOf(match)+1).padStart(2,'0')+'-'+fileStem(match)).replace(/-+/g,'-');}
 
 let posterRevision=0;
 function posterOptions(){const f=$('#poster-form');return {date:f.date.value?f.date.value.slice(8,10)+'/'+f.date.value.slice(5,7)+'/'+f.date.value.slice(2,4):'',week:f.week.value.trim(),match:f.match.value.trim(),highlight:Number(f.highlight.value)};}
 async function updatePoster(){const revision=++posterRevision,buttons=['#poster-download','#poster-pdf'].map(s=>$(s));buttons.forEach(b=>b.disabled=true);const m=resultMatch();try{const offscreen=document.createElement('canvas');const options=posterOptions();if(m.isOverall)options.note=(m.rows.length>12?'TOP 12 OF '+m.rows.length+' TEAMS / ':'')+'OVERALL / '+m.matchCount+' MATCHES / INCLUDES HOST ADJUSTMENTS';await WarScoreboard.render(offscreen,posterRows(m),options);if(revision!==posterRevision||!$('#poster-canvas'))return;const visible=$('#poster-canvas');visible.width=offscreen.width;visible.height=offscreen.height;visible.getContext('2d').drawImage(offscreen,0,0);buttons.forEach(b=>b.disabled=false);$('#poster-error').textContent='';}catch(e){if($('#poster-error'))$('#poster-error').textContent='Could not generate graphic: '+e.message;}}
-function openPoster(){
+function openPoster(scope){
   const m=resultMatch();if(!m)return toast('Save a verified match before creating the scoreboard.','error');
   const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(m.created)),opts=savedLabels(m);
-  modal(`<div class="panel-head"><h2>${m.isOverall?'Overall scoreboard artwork':'Scoreboard artwork'}</h2><button type="button" onclick="openExportChooser()">Back</button></div><p>${m.isOverall?'Overall totals across all '+m.matchCount+' saved matches. '+(m.rows.length>12?'The artwork has room for the top 12 of '+m.rows.length+' teams. Use “Full table” in Export for every team. ':''):'Team standings for this match on the scoreboard artwork. '}PLACE = placement points. FINISH = kills. TOTAL includes host adjustments.</p>
-    <form id="poster-form" class="form-grid"><label>Event date<input name="date" type="date" required value="${esc(opts.isoDate||date)}"></label><label>Week label<input name="week" value="${esc(opts.week||'03')}" maxlength="12"></label><label>Match label<input name="match" value="${esc(opts.match||(m.isOverall?'ALL':String(state.matches.indexOf(m)+1).padStart(2,'0')))}" maxlength="6"></label><label>Red highlighted teams<select name="highlight">${[0,4,6,12].map(n=>`<option value="${n}" ${(opts.highlight??6)===n?'selected':''}>${n===0?'None':'Top '+n}</option>`).join('')}</select></label></form>
+  modal(`<div class="panel-head"><h2>${m.isOverall?'Overall scoreboard artwork':'Scoreboard artwork'}</h2><button type="button" onclick="openExportChooser()">Back</button></div><p>${m.isOverall?'Overall totals across all '+m.matchCount+' saved matches. '+(m.rows.length>12?'The artwork has room for the top 12 of '+m.rows.length+' teams. Use “Full table” in Export for every team. ':''):'Team standings for this match on the scoreboard artwork. '}PLACE = placement points. KILLS = kill points. TOTAL includes host adjustments.</p>
+    <form id="poster-form" class="form-grid"><label>Event date<input name="date" type="date" required value="${esc(opts.isoDate||date)}"></label><label>Week label<input name="week" value="${esc(opts.week??lastLabels()?.week??'01')}" maxlength="12"></label><label>Match label<input name="match" value="${esc(opts.match||(m.isOverall?'ALL':String(state.matches.indexOf(m)+1).padStart(2,'0')))}" maxlength="6"></label><label>Highlight the top<select name="highlight">${[0,4,6,12].map(n=>`<option value="${n}" ${(opts.highlight??lastLabels()?.highlight??6)===n?'selected':''}>${n===0?'None':'Top '+n}</option>`).join('')}</select></label></form>
     <div class="poster-preview"><canvas id="poster-canvas" aria-label="Live scoreboard artwork preview"></canvas></div><p id="poster-error" class="error" role="alert"></p>
-    <div class="actions"><button type="button" class="primary" id="poster-download" disabled>Download PNG ↓</button><button type="button" id="poster-pdf" disabled>Download PDF ↓</button></div><p class="caption">${WarBrand.current.key==='ffk'?'2364':'1512'} × 1194 pixels · Labels are remembered for this match in this browser.</p>`,{wide:true,className:'brand-dialog'});
+    <div class="actions">${scope==='all'?`<button type="button" class="primary" id="poster-zip">Download all ${state.matches.length+1} tables · zip ↓</button>`:''}<button type="button" class="${scope==='all'?'':'primary'}" id="poster-download" disabled>Download PNG ↓</button><button type="button" id="poster-pdf" disabled>Download PDF ↓</button></div><p class="caption">${WarBrand.current.key==='ffk'?'2364':'1512'} × 1194 pixels · Labels are remembered for this match in this browser.</p>`,{wide:true,className:'brand-dialog'});
   $('#poster-form').oninput=updatePoster;$('#poster-form').onsubmit=e=>e.preventDefault();
-  const download=format=>{downloadCanvas($('#poster-canvas'),fileStem(m)+'-scoreboard',format);rememberLabels(m,{...posterOptions(),isoDate:$('#poster-form').date.value});};
-  $('#poster-download').onclick=()=>download('png');$('#poster-pdf').onclick=()=>download('pdf');updatePoster();
+  const keep=()=>rememberLabels(m,{...posterOptions(),isoDate:$('#poster-form').date.value});
+  const download=format=>{downloadCanvas($('#poster-canvas'),exportStem(m)+'-points-table',format);keep();};
+  $('#poster-download').onclick=()=>download('png');$('#poster-pdf').onclick=()=>download('pdf');
+  const zip=$('#poster-zip');if(zip)zip.onclick=()=>{keep();closeModal();runQuickPoster('all');};
+  updatePoster();
 }
 // ---- Quick points table: one tap, no form. The week and highlight come from the last time the form was used;
 // the date and match number come from the match itself. The first time, the form opens so the week can be set.
@@ -41,7 +51,7 @@ async function posterBlobFor(match,labels){
 async function runQuickPoster(scope){
   const overall=WarOverall.aggregate(state),targets=scope==='all'?[overall,...state.matches]:scope==='overall'?[overall]:[resultMatch()];
   if(!targets[0])return;
-  if(targets.some(t=>!quickLabels(t))){toast('Set the week label once. The next tables use it.');return openPoster();}
+  if(targets.some(t=>!quickLabels(t))){toast('Set the week label once. The next tables use it.');return openPoster(scope);}
   const buttons=[...document.querySelectorAll('[data-quick-table]')];buttons.forEach(b=>b.disabled=true);
   try{
     const files=[];
@@ -49,9 +59,9 @@ async function runQuickPoster(scope){
       const match=targets[i];if(targets.length>1)toast('Making table '+(i+1)+' of '+targets.length+'…');
       files.push({name:(match.isOverall?'00-overall':String(state.matches.indexOf(match)+1).padStart(2,'0')+'-'+fileStem(match))+'-points-table.png',blob:await posterBlobFor(match,quickLabels(match))});
     }
-    if(files.length===1)downloadBlob(files[0].blob,files[0].name);
-    else downloadBlob(await WarZipMake.makeZip(files),'points-tables.zip');
-    toast(files.length===1?'Points table downloaded':files.length+' points tables downloaded in one zip','success');
+    const out=files.length===1?{blob:files[0].blob,name:exportStem(targets[0])+'-points-table.png'}:{blob:await WarZipMake.makeZip(files),name:IST_DAY.format(new Date(overall.created))+'-all-points-tables.zip'};
+    downloadBlob(out.blob,out.name);
+    toast(files.length===1?'Points table downloaded':files.length+' points tables downloaded in one zip','success',shareAction(out.blob,out.name));
   }catch(e){toast('Could not make the points table: '+e.message,'error');}
   finally{buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});}
 }
