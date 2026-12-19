@@ -42,8 +42,10 @@ as files on the server and need a persistent disk.
 
 ## Privacy, terms and account deletion
 
-`/privacy.html` and `/terms.html` are drafts: have them checked for your country before charging anyone. Set
-`CONTACT_EMAIL` to show your support address on them. Customers delete their own account under **Account**; with
+`/privacy.html`, `/terms.html`, `/refunds.html` (cancellation and refunds) and `/contact.html` are drafts: have them checked for your
+country before charging anyone. Razorpay asks for the refund and contact pages when it activates an account. Set
+`CONTACT_EMAIL` to show your support address on them, and `BUSINESS_NAME`, `CONTACT_PHONE` and `CONTACT_ADDRESS` to fill the
+rest of the contact card (rows left empty stay hidden). Edit the refund rules in `public/refunds.html` to match how you want to treat refunds. Customers delete their own account under **Account**; with
 `DATABASE_URL` set this removes their Supabase login too.
 
 ## Two designs

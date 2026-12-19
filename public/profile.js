@@ -122,7 +122,7 @@
   function dataPanel(){
     return `<section class="account-card"><h2>Your data</h2><p class="caption">Your teams, matches and results are saved to your account as you work. Download a copy any time.</p>
         <div class="actions"><button type="button" onclick="openBackup()">Backup and restore</button></div>
-        <p class="account-legal"><a href="/privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a></p></section>
+        <p class="account-legal"><a href="/privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="/refunds.html" target="_blank" rel="noopener">Refunds</a> · <a href="/contact.html" target="_blank" rel="noopener">Contact</a></p></section>
       ${root.deleteAccountSection?root.deleteAccountSection():''}`;
   }
 

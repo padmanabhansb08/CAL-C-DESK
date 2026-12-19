@@ -384,7 +384,7 @@ def run(database_url):
             assert ben.call('/api/state')[0] == 401, 'every sign-in ends'
             assert screen.call('/api/host/state', headers={'X-Host-Key': ben_key})[0] == 401, 'and the host link'
             assert asha.call('/api/state')[1]['teams'], 'other accounts are untouched'
-            for legal in ('/privacy.html', '/terms.html'):
+            for legal in ('/privacy.html', '/terms.html', '/refunds.html', '/contact.html'):
                 assert stranger.page(legal) == 200, legal
 
             old = dict(asha.cookies)

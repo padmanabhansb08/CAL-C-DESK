@@ -3,4 +3,13 @@ main{max-width:720px;margin:0 auto;padding:32px 20px 64px}
 h1{font:800 40px/1.1 "Barlow Condensed",sans-serif;margin:24px 0 4px}
 h2{font-size:18px;margin:28px 0 6px}
 a{color:#86a8ff}
+code{background:#1a1a22;border-radius:4px;padding:1px 6px;font-size:.92em}
 .updated{color:#9696a4;font-size:14px}
+.legal-nav{margin-top:40px;padding-top:16px;border-top:1px solid #23232d;color:#9696a4;font-size:14px}
+.contact-card{margin:20px 0;padding:6px 20px;background:#14141b;border:1px solid #23232d;border-radius:12px}
+.contact-card>div{display:flex;gap:16px;padding:12px 0;border-bottom:1px solid #23232d}
+.contact-card>div:last-child{border-bottom:0}
+.contact-card dt{flex:0 0 90px;color:#9696a4;font-size:14px}
+.contact-card dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.contact-card [data-row]{display:none}
+.contact-card [data-row].has-value{display:flex}

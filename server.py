@@ -694,7 +694,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if get('brand') != design:
                     put('brand', design)
                 stored_designs[account.owner] = design
-            return self.reply(200, {'brand': design, 'contact': os.environ.get('CONTACT_EMAIL', ''), 'accounts': True, 'google': accounts.google_enabled(), 'authenticated': signed_in, 'setup': False,
+            return self.reply(200, {'brand': design, 'contact': os.environ.get('CONTACT_EMAIL', ''), 'business': {k: os.environ.get(v, '') for k, v in (('business', 'BUSINESS_NAME'), ('phone', 'CONTACT_PHONE'), ('address', 'CONTACT_ADDRESS'))}, 'accounts': True, 'google': accounts.google_enabled(), 'authenticated': signed_in, 'setup': False,
                                     **({'email': self.email, 'accountId': account.owner, 'databaseId': account.owner,
                                         'persistentStorage': bool(accounts.postgres_url()) or storage_persistent()} if signed_in else {})})
         if self.path == '/api/session':

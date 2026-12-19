@@ -84,7 +84,7 @@ const server=http.createServer((req,res)=>{
     assert.equal(calls.filter(c=>c[0]==='/api/account/reset').at(-1)[1].email,'asha@example.com');
     await page.getByRole('button',{name:'Data & privacy'}).click();
     assert.equal(await page.locator('#delete-account').count(),1,'Deleting the account lives under Data & privacy');
-    assert.equal(await page.locator('.account-legal a').count(),2,'Privacy and terms are one tap away');
+    assert.equal(await page.locator('.account-legal a').count(),4,'Privacy, terms, refunds and contact are one tap away');
 
     // A paid account: its own status line, the right card marked, and an unlimited meter without a bar.
     info.subscription={plan:'pro',status:'active',interval:'year',currentPeriodEnd:1798761600,cancelAtPeriodEnd:false};
