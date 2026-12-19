@@ -13,3 +13,12 @@ code{background:#1a1a22;border-radius:4px;padding:1px 6px;font-size:.92em}
 .contact-card dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .contact-card [data-row]{display:none}
 .contact-card [data-row].has-value{display:flex}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:24px 0}
+.plan{padding:4px 20px 12px;background:#14141b;border:1px solid #23232d;border-radius:12px}
+.plan-pro{border-color:#3b4f86}
+.plan h2{margin-top:16px}
+.plan-tag{color:#9696a4;margin:0}
+.plan-price{font:800 32px/1.2 "Barlow Condensed",sans-serif;margin:12px 0}
+.plan-prices{border-collapse:collapse;margin:12px 0;width:100%}
+.plan-prices th,.plan-prices td{padding:6px 0;border-bottom:1px solid #23232d;text-align:left;font-weight:400}
+.plan-prices td{font:700 22px/1.2 "Barlow Condensed",sans-serif;text-align:right}

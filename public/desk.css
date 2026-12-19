@@ -511,6 +511,8 @@ dialog .panel-head button:focus:not(:focus-visible) { outline: none; box-shadow:
 .auth-hero h2 { margin: 0; font: 800 clamp(34px, 4.2vw, 56px)/1 var(--font-display, "Barlow Condensed", sans-serif); letter-spacing: 0.01em; text-transform: uppercase; }
 .auth-hero p { margin: 0; color: var(--c-text-2, #b9bfcf); font-size: 17px; line-height: 1.55; max-width: 48ch; }
 .auth-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; color: var(--c-text-2, #b9bfcf); font-size: 15px; }
+.auth-pricing { margin: 0; color: var(--c-text-2, #b9bfcf); font-size: 15px; }
+.auth-pricing a { color: inherit; text-decoration: underline; }
 .auth-points li { display: flex; gap: 10px; align-items: flex-start; }
 .auth-points li::before { content: ""; flex: 0 0 auto; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; background: var(--c-red) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center / 12px no-repeat; }
 .auth-card { align-self: center; justify-self: center; width: min(420px, calc(100% - 40px)); padding: 8px 0; display: grid; gap: 0; }

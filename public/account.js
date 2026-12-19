@@ -51,8 +51,9 @@ function accountAuth(session){
         <div class="auth-hero-top"><img src="${WarBrand.current.loginBadge}" width="40" height="40" alt=""><span>${esc(WarBrand.current.name)}</span></div>
         <div class="auth-hero-body">
           <h2>Your Free Fire points table, ready in minutes.</h2>
-          <p>Upload the match screenshots. ${esc(WarBrand.current.name)} reads the kills and ranks, you check them, and the standings are ready to post.</p>
+          <p>Upload the match screenshots. ${esc(WarBrand.current.name)} reads each team's placement and eliminations, you check them, and the standings are ready to post.</p>
           <ul class="auth-points"><li>Reads result screenshots and zip files for you</li><li>Overall and per-match tables in one tap</li><li>Map wheel and live links for your stream</li></ul>
+          <p class="auth-pricing">Free to start · Pro from ₹500 for 15 days · <a href="/pricing.html" target="_blank" rel="noopener">Plans and pricing</a></p>
         </div>
       </section>
       <section class="auth-card" aria-labelledby="login-heading">
@@ -66,7 +67,7 @@ function accountAuth(session){
           <button class="primary login-submit" type="submit">${m.action}</button>
         </form>
         <p class="account-links">${mode==='signin'?link('signup','Create an account')+link('reset','Forgot password?'):link('signin','Back to sign in')}</p>
-        <p class="account-legal">${mode==='signup'?'By creating an account you agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.':'<a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="/refunds.html" target="_blank" rel="noopener">Refunds</a> · <a href="/contact.html" target="_blank" rel="noopener">Contact</a>'}</p>
+        <p class="account-legal">${mode==='signup'?'By creating an account you agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.':'<a href="/pricing.html" target="_blank" rel="noopener">Pricing</a> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="/refunds.html" target="_blank" rel="noopener">Refunds</a> · <a href="/contact.html" target="_blank" rel="noopener">Contact</a>'}</p>
       </section></main>`;
     const form=$('#account-form'),submit=form.querySelector('[type=submit]'),field=$('#account-password');
     document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{email=$('#account-email')?.value||email;show(b.dataset.mode);});
