@@ -33,9 +33,21 @@
     return items;
   }
   const attentionList=items=>items.length?`<section class="war-attention" aria-labelledby="attention-title"><h2 id="attention-title">Needs attention <span>${items.length}</span></h2><ul>${items.map(i=>`<li><span>${esc(i.text)}</span><button type="button" onclick="${i.on}">${i.label}</button></li>`).join('')}</ul></section>`:'';
-  function facts(items){
-    const p=progress(state),ok=loaded(),cell=(k,v,sub,done,of)=>`<div><dt>${k}</dt><dd>${v}</dd><small>${sub}</small>${of?`<span class="fact-bar" aria-hidden="true"><i style="width:${Math.round(100*Math.min(1,done/of))}%"></i></span>`:''}</div>`;
-    return `<dl class="war-facts" aria-label="Set summary">${cell('Matches',p.played+'/'+p.target,p.played>=p.target?'all played':(p.target-p.played)+' left to play',p.played,p.target)}${cell('Teams',ok?'12':(savedCount()>=12?'12 saved':'—'),ok?'loaded':(savedCount()>=12?'saved, not in Set '+SET+' yet':'not loaded yet'))}${cell('Attention',items.length||'None',items.length?'listed below':'nothing waiting')}</dl>`;
+  // The set's progress as one rail: Teams, then each match slot, then the final table. Each node shows its real
+  // state and the done ones are links. The only filled button stays in the page header.
+  const railNode=(cls,label,sub,on='')=>`<li class="rail-node${cls?' is-'+cls:''}">${on?`<button type="button" onclick="${on}">`:'<span>'}<span class="rail-name">${label}</span><span class="rail-sub">${sub}</span>${on?'</button>':'</span>'}</li>`;
+  function rail(){
+    const p=progress(state),ok=loaded(),d=draftInfo(),ids=WarTournament.matches(withWar(),SET);
+    const teams=ok?railNode('done','Teams','12 loaded',"go('roster')"):railNode('','Teams',savedCount()>=12?savedCount()+' saved · not in set':'not loaded yet',`slotListForm('${SET}')`);
+    const slots=Array.from({length:p.target},(_,i)=>{
+      const m=ids[i],label='Match '+(i+1);
+      if(m)return railNode('done',label,'saved',`comfortResult('${esc(m.id)}')`);
+      if(i===p.played&&ok&&!p.locked)return railNode('next',label,d?'half checked':'next');
+      return railNode('',label,'');
+    });
+    const done=p.played>=p.target;
+    const publish=railNode(done?'done':'','Publish',done?'final table':'after match '+p.target,done?"quickPoster('overall')":'');
+    return `<nav class="war-rail" aria-label="Set progress"><ol>${teams}${slots.join('')}${publish}</ol></nav>`;
   }
   const assignRow=m=>`<div class="war-match-assign"><span>${esc(m.name)}<small>${m.stage?'Counted':'Not counted'}</small></span><select aria-label="Set for ${esc(m.name)}" data-war-link="${esc(m.id)}"><option value="">Don't count</option><option value="${SET}" ${m.stage===SET?'selected':''}>Count it</option></select><button type="button" onclick="warLink('${esc(m.id)}')">Save</button></div>`;
 
@@ -119,8 +131,8 @@
   }
   window.renderWar=function(){
     const st=status(),items=attention(),fresh=!state.matches.length&&!loaded();
-    const start=`<section class="war-section" aria-labelledby="start-title"><div class="section-head"><h2 id="start-title">Getting started</h2></div><ol class="home-steps"><li><strong>Add the teams.</strong> Paste your slot list and add the room lobby screenshots. The app learns each team's four players from them.</li><li><strong>Add the six matches.</strong> Upload each match's result screenshots. Clear readings save themselves; you only check the unclear ones.</li></ol></section>`;
-    return `<div class="war-workspace">${pageHead('Your tournament',st.meta.charAt(0).toUpperCase()+st.meta.slice(1),st.action)}<p id="war-feedback" class="error" role="alert" tabindex="-1" hidden></p>${facts(items)}${attentionList(items)}${fresh?start:''}${body()}${tools()}</div>`;
+    const start=`<div class="war-start"><p class="war-start-title">Getting started</p><ol class="home-steps"><li><strong>Add the teams.</strong> Paste your slot list and add the room lobby screenshots. The app learns each team's four players from them.</li><li><strong>Add the six matches.</strong> Upload each match's result screenshots. Clear readings save themselves; you only check the unclear ones.</li></ol></div>`;
+    return `<div class="war-workspace">${pageHead('Your tournament',st.meta.charAt(0).toUpperCase()+st.meta.slice(1),st.action)}<p id="war-feedback" class="error" role="alert" tabindex="-1" hidden></p>${rail()}${attentionList(items)}${fresh?start:''}${body()}${tools()}</div>`;
   };
   root.pageMounted=current=>{
     const act=document.querySelector('.page-actions .primary');if(act&&current==='war'){act.setAttribute('aria-keyshortcuts','N');act.title='Shortcut: N';}

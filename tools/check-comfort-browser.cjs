@@ -32,7 +32,11 @@ const server=http.createServer((req,res)=>{
     await page.locator('.war-workspace .page-head h1').waitFor();
     assert.equal(await page.locator('.war-workspace .page-head h1').textContent(),'Your tournament');
     assert.match(await page.locator('.page-meta').textContent(),/Step 1 of 2/,'A fresh set starts by loading the slot list and lobby screenshots');
-    assert.equal(await page.locator('.war-facts dt').count(),3,'The summary row shows matches, teams and attention');
+    assert.equal(await page.locator('.war-facts').count(),0,'No summary tiles: the progress rail replaces them');
+    assert.equal(await page.locator('.war-rail .rail-node').count(),8,'The rail shows Teams, six match slots and the final table');
+    assert.equal(await page.locator('.war-rail .rail-node.is-next').count(),0,'Nothing is next until the teams are loaded');
+    assert.equal(await page.locator('.war-start .home-steps li').count(),2,'Getting started is inline copy with its two steps');
+    assert.equal(await page.locator('.war-section', {hasText:'Getting started'}).count(),0,'Getting started is not a card');
     assert.equal(await page.locator('.stage-strip, #bracket, #war-target, .war-tie').count(),0,'No stages, bracket, tie handling or match-count setting remain');
     assert.equal(await page.locator('.war-attention').count(),0,'Nothing needs attention on a clean event');
     // N does the next thing, which is loading the set's teams. There is no "which set" question.
