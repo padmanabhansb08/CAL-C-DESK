@@ -350,16 +350,16 @@ function slotListForm(presetSet=''){
   const merge=reads=>{const by={};reads.forEach(r=>r.slots.forEach(s=>{const cur=by[s.slot]||(by[s.slot]=['','','','']),n=a=>a.filter(Boolean).length;
     const [fuller,other]=n(s.players)>n(cur)?[s.players,cur]:[cur,s.players];by[s.slot]=fuller.map((v,i)=>v||other[i]);}));return by;};
   let slots=null;
-  modal(`<h2>Add the 12 teams</h2><p class="comfort-form-intro">Paste your slot list, one team per line, and add the room lobby screenshots (a .zip works too). The lobby tells the app each team's four players, so match results find the right team by themselves.</p>
+  modal(`<h2>Load slot list</h2><p class="comfort-form-intro">Paste your slot list, one team per line, and add the room lobby screenshots (a .zip works too). The lobby tells the app each team's four players, so match results find the right team by themselves.</p>
     <form id="slot-form">${presetSet?`<input type="hidden" name="set" value="${presetSet}">`:'<label>Use these teams<select name="set"><option value="A">For this tournament</option><option value="">Just save them</option></select></label>'}
     <label>Slot list<textarea name="text" rows="7" placeholder="1. TEAM ONE: P1, P2, P3, P4&#10;2. TEAM TWO: P1, P2, P3, P4&#10;… one line for each of the 12 slots"></textarea></label>
     <label>Lobby screenshots or a .zip (not needed if each line lists four players)<input type="file" name="files" accept="image/*,.zip,application/zip" multiple></label>
     <div id="slot-preview"></div>
-    <div class="actions"><button type="button" onclick="closeModal()">Cancel</button><button class="primary" type="submit" id="slot-submit">Add teams</button></div>
+    <div class="actions"><button type="button" onclick="closeModal()">Cancel</button><button class="primary" type="submit" id="slot-submit">Save slot list</button></div>
     <p id="slot-status" role="status"></p><p id="slot-error" class="error" role="alert"></p></form>`);
   const form=$('#slot-form'),status=t=>{$('#slot-status').textContent=t;},fail=t=>{$('#slot-error').textContent=t;};
   // A preview belongs to the text and files it was read from: changing either reads again on submit.
-  const invalidate=()=>{if(!slots)return;slots=null;$('#slot-preview').innerHTML='';$('#slot-submit').textContent='Add teams';status('The list changed · it will be read again.');fail('');};
+  const invalidate=()=>{if(!slots)return;slots=null;$('#slot-preview').innerHTML='';$('#slot-submit').textContent='Save slot list';status('The list changed · it will be read again.');fail('');};
   form.elements.text.addEventListener('input',invalidate);form.elements.files.addEventListener('change',invalidate);
   const saveSlots=async entries=>{
     const submit=$('#slot-submit');submit.disabled=true;
@@ -574,7 +574,7 @@ function openSource(i,region){
 
 function mapChosen(){const map=$('#match-map');if(map&&!map.value){toast('Choose the map for this match first.','error');map.focus();return false;}return true;}
 async function scan(skipConfirm=false){
-  if((typeof WarTournament==='undefined'?state.teams:WarTournament.availableTeams(state,$('#war-stage')?.value||'A')).length<12)return toast('Add the 12 teams on the Tournament page before reading a match.','error');
+  if((typeof WarTournament==='undefined'?state.teams:WarTournament.availableTeams(state,$('#war-stage')?.value||'A')).length<12)return toast('Load the slot list on the Tournament page before reading a match.','error');
   const files=[...$('#screenshots').files];
   if(!files.length)return toast('Select your result screenshots first.','error');
   if(files.length>6)return toast('Use at most 6 screenshots per match.','error');

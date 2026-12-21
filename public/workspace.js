@@ -69,7 +69,7 @@
   // says how many screenshots it will read.
   function setContext(){
     const context=$('#comfort-set-context');if(!context)return;
-    const set=$('#war-stage')?.value,w=state.war;let text='Not counted in the standings: add the 12 teams on the Tournament page first.';
+    const set=$('#war-stage')?.value,w=state.war;let text='Not counted in the standings: load the slot list on the Tournament page first.';
     if(set){
       const count=w?.groups?.[set]?.length||0;
       const played=state.matches.filter(m=>m.stage===set).length;

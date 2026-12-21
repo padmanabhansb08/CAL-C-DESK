@@ -43,14 +43,14 @@
   function status(){
     const p=progress(state),ok=loaded();
     if(!ok){
-      return {meta:savedCount()>=12?'Step 1 of 2 · your 12 saved teams are not in Set '+SET+' yet: load this week\'s slot list':'Step 1 of 2 · add the 12 teams from your slot list',action:action('Load teams',`slotListForm('${SET}')`,true)};
+      return {meta:savedCount()>=12?'Step 1 of 2 · your 12 saved teams are not in Set '+SET+' yet: load this week\'s slot list':'Step 1 of 2 · load this week\'s slot list',action:action('Load slot list',`slotListForm('${SET}')`,true)};
     }
     if(p.locked)return {meta:`${p.played} of ${p.target} matches played · locked`,action:null};
     // Finished: the results are what the organizer needs now. Starting over stays at the bottom of the page.
     if(p.played>=p.target)return {meta:`All ${p.target} matches played · final standings`,action:action('All tables · zip',"quickPoster('all')")+action('Download final table',"quickPoster('overall')",true)};
     const d=draftInfo();
     if(d)return {meta:`${p.played} of ${p.target} matches played · match ${p.played+1} is half checked`,action:action('Resume match',"resumeMatchDraft()",true)};
-    if(p.played===0)return {meta:'12 teams ready · step 2: add match 1',action:action('Reload teams',`slotListForm('${SET}')`)+action('Add match 1',`warNew('${SET}')`,true)};
+    if(p.played===0)return {meta:'12 teams ready · step 2: add match 1',action:action('Load slot list',`slotListForm('${SET}')`)+action('Add match 1',`warNew('${SET}')`,true)};
     return {meta:`${p.played} of ${p.target} matches played · next: match ${p.played+1}`,action:action(`Add match ${p.played+1}`,`warNew('${SET}')`,true)};
   }
   function pageHead(title,meta,act){
