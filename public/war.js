@@ -19,6 +19,8 @@
   const action=(text,handler,primary=false,extra='')=>`<button type="button" class="${primary?'primary brand-main-action':''}" onclick="${handler}" ${extra}>${text}</button>`;
   const withWar=()=>({...state,war:w()});
   // The set is ready for matches once its 12 teams are known (from the slot list, or from the first saved match).
+  // Teams saved on the Teams page. A set only plays the teams its own slot list gave it, so these can exist without being in the set.
+  const savedCount=()=>(state.teams||[]).length;
   const loaded=()=>{const ids=w().groups?.[SET]||[];return ids.length===12&&new Set(ids).size===12&&ids.every(id=>team(id));};
   const draftInfo=()=>{try{const stored=JSON.parse(localStorage.getItem('ffk-match-draft-v1')||'null');if(stored?.draft){const d=stored.draft;return {name:d.name||'Untitled',done:(d.rows||[]).filter(r=>r.confirmed).length};}}catch{}return null;};
 
@@ -33,7 +35,7 @@
   const attentionList=items=>items.length?`<section class="war-attention" aria-labelledby="attention-title"><h2 id="attention-title">Needs attention <span>${items.length}</span></h2><ul>${items.map(i=>`<li><span>${esc(i.text)}</span><button type="button" onclick="${i.on}">${i.label}</button></li>`).join('')}</ul></section>`:'';
   function facts(items){
     const p=progress(state),ok=loaded(),cell=(k,v,sub,done,of)=>`<div><dt>${k}</dt><dd>${v}</dd><small>${sub}</small>${of?`<span class="fact-bar" aria-hidden="true"><i style="width:${Math.round(100*Math.min(1,done/of))}%"></i></span>`:''}</div>`;
-    return `<dl class="war-facts" aria-label="Set summary">${cell('Matches',p.played+'/'+p.target,p.played>=p.target?'all played':(p.target-p.played)+' left to play',p.played,p.target)}${cell('Teams',ok?'12':'—',ok?'loaded':'not loaded yet')}${cell('Attention',items.length||'None',items.length?'listed below':'nothing waiting')}</dl>`;
+    return `<dl class="war-facts" aria-label="Set summary">${cell('Matches',p.played+'/'+p.target,p.played>=p.target?'all played':(p.target-p.played)+' left to play',p.played,p.target)}${cell('Teams',ok?'12':(savedCount()>=12?'12 saved':'—'),ok?'loaded':(savedCount()>=12?'saved, not in Set '+SET+' yet':'not loaded yet'))}${cell('Attention',items.length||'None',items.length?'listed below':'nothing waiting')}</dl>`;
   }
   const assignRow=m=>`<div class="war-match-assign"><span>${esc(m.name)}<small>${m.stage?'Counted':'Not counted'}</small></span><select aria-label="Set for ${esc(m.name)}" data-war-link="${esc(m.id)}"><option value="">Don't count</option><option value="${SET}" ${m.stage===SET?'selected':''}>Count it</option></select><button type="button" onclick="warLink('${esc(m.id)}')">Save</button></div>`;
 
@@ -41,7 +43,7 @@
   function status(){
     const p=progress(state),ok=loaded();
     if(!ok){
-      return {meta:'Step 1 of 2 · add the 12 teams from your slot list',action:action('Load teams',`slotListForm('${SET}')`,true)};
+      return {meta:savedCount()>=12?'Step 1 of 2 · your 12 saved teams are not in Set '+SET+' yet: load this week\'s slot list':'Step 1 of 2 · add the 12 teams from your slot list',action:action('Load teams',`slotListForm('${SET}')`,true)};
     }
     if(p.locked)return {meta:`${p.played} of ${p.target} matches played · locked`,action:null};
     // Finished: the results are what the organizer needs now. Starting over stays at the bottom of the page.
