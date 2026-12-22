@@ -155,7 +155,7 @@ dialog button { border-radius: var(--r-sm) !important; }
   background: url("assets/claws.svg") center / contain no-repeat; opacity: 0.07;
 }
 .shell.comfort-shell .war-workspace > .page-head > div:first-child::before {
-  content: "Six matches"; display: block; margin-bottom: 8px;
+  content: attr(data-eyebrow); display: block; margin-bottom: 8px;
   font-size: 12px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--c-red-text);
 }
 .shell.comfort-shell .war-workspace > .page-head h1 { font-size: clamp(44px, 6vw, 68px) !important; }
@@ -599,8 +599,14 @@ dialog .panel-head button:focus:not(:focus-visible) { outline: none; box-shadow:
 @media (max-width: 760px) { .admin-pay-actions { width: 100%; } .admin-pay-actions button { flex: 1; min-height: 48px; } }
 
 /* Tournament progress rail (ISSUE-006): Teams, match slots and the final table in one row of nodes. */
+.war-size { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: var(--space-4) 0 12px; }
+.war-size > span { font-size: 14px; color: var(--c-text-2); margin-right: 4px; }
+.shell.comfort-shell .war-size button { min-width: 52px; min-height: 44px; font-weight: 700; }
+.shell.comfort-shell .war-size button[aria-pressed="true"] { border-color: var(--c-red); background: rgb(var(--c-red-rgb) / 0.22); color: var(--c-text); }
+.war-size button:disabled { opacity: 0.4; cursor: not-allowed; }
+@media (max-width: 520px) { .war-size > span { flex-basis: 100%; } }
 .war-rail { margin: 0 0 var(--space-5); }
-.war-rail ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.war-rail ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; }
 .rail-node { display: flex; min-width: 0; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-surface); }
 .rail-node > button, .rail-node > span { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; min-height: 52px; padding: 9px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .rail-node > button, .war-rail .rail-node > button { cursor: pointer; }

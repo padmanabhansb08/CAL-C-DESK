@@ -1,10 +1,10 @@
-/* Tournament page: one set of six matches at a time.
+/* Tournament page: one set of 3, 4 or 6 matches at a time (the organizer picks).
    Step 1 loads the set's slot list and lobby screenshots (they give every team its four players), step 2 adds
-   the matches, and when all six are in the standings are final. "Start a new set" clears the set for the next
+   the matches, and when they are all in the standings are final. "Start a new set" clears the set for the next
    slot list. The set is stored as Set A of the tournament record, so saved results, the host desk and the
    exports keep working unchanged. */
 (function(root){
-  const SET='A';
+  const SET='A',SIZES=[3,4,6];
   function next(){return SET;}
   function progress(s,set=SET){const w=s.war;return {played:s.matches.filter(m=>m.stage===set).length,target:w?.targets?.[set]||6,locked:!!w?.qualified?.[set]};}
   function mapForMatch(number){const rotation=['Bermuda','NexTerra','Purgatory','Kalahari','Solara'];return rotation[(Math.max(1,Math.floor(Number(number)||1))-1)%rotation.length];}
@@ -33,6 +33,16 @@
     return items;
   }
   const attentionList=items=>items.length?`<section class="war-attention" aria-labelledby="attention-title"><h2 id="attention-title">Needs attention <span>${items.length}</span></h2><ul>${items.map(i=>`<li><span>${esc(i.text)}</span><button type="button" onclick="${i.on}">${i.label}</button></li>`).join('')}</ul></section>`:'';
+  // How many matches this set plays. A size smaller than the matches already saved cannot be picked.
+  function sizePicker(){
+    const p=progress(state);
+    return `<div class="war-size" role="group" aria-label="Matches in this tournament"><span>Matches in this tournament</span>${SIZES.map(n=>`<button type="button" aria-pressed="${n===p.target}" ${p.locked||n<p.played?'disabled':''} onclick="warSize(${n})">${n}</button>`).join('')}</div>`;
+  }
+  window.warSize=async n=>{
+    if(busy)return toast('Wait for the current operation to finish.','warning');
+    if(n===progress(state).target)return;
+    await warTarget(SET,n);document.querySelector('.war-size [aria-pressed="true"]')?.focus();
+  };
   // The set's progress as one rail: Teams, then each match slot, then the final table. Each node shows its real
   // state and the done ones are links. The only filled button stays in the page header.
   const railNode=(cls,label,sub,on='')=>`<li class="rail-node${cls?' is-'+cls:''}">${on?`<button type="button" onclick="${on}">`:'<span>'}<span class="rail-name">${label}</span><span class="rail-sub">${sub}</span>${on?'</button>':'</span>'}</li>`;
@@ -55,7 +65,7 @@
   function status(){
     const p=progress(state),ok=loaded();
     if(!ok){
-      return {meta:savedCount()>=12?'Step 1 of 2 · your 12 saved teams are not in Set '+SET+' yet: load this week\'s slot list':'Step 1 of 2 · load this week\'s slot list',action:action('Load slot list',`slotListForm('${SET}')`,true)};
+      return {meta:savedCount()>=12?'Step 1 of 2 · your '+savedCount()+' saved teams are not in Set '+SET+' yet: load this week\'s slot list':'Step 1 of 2 · load this week\'s slot list',action:action('Load slot list',`slotListForm('${SET}')`,true)};
     }
     if(p.locked)return {meta:`${p.played} of ${p.target} matches played · locked`,action:null};
     // Finished: the results are what the organizer needs now. Starting over stays at the bottom of the page.
@@ -66,7 +76,7 @@
     return {meta:`${p.played} of ${p.target} matches played · next: match ${p.played+1}`,action:action(`Add match ${p.played+1}`,`warNew('${SET}')`,true)};
   }
   function pageHead(title,meta,act){
-    return `<header class="page-head"><div><h1>${title}</h1><p class="page-meta">${esc(meta)}</p></div>${act?`<div class="page-actions">${act}</div>`:''}</header>`;
+    return `<header class="page-head"><div data-eyebrow="${progress(state).target} matches"><h1>${title}</h1><p class="page-meta">${esc(meta)}</p></div>${act?`<div class="page-actions">${act}</div>`:''}</header>`;
   }
 
   let resetting=false;
@@ -77,7 +87,8 @@
     const controls=[...document.querySelectorAll('.war-workspace button, .nav button')].filter(control=>!control.disabled);controls.forEach(control=>control.disabled=true);
     const button=document.querySelector('.war-reset');if(button){button.disabled=true;button.textContent='Clearing…';}
     try{
-      const clean={...state,matches:[],war:WarTournament.initial()};
+      const keep=progress(state).target,fresh=WarTournament.initial();if(SIZES.includes(keep))fresh.targets[SET]=keep;
+      const clean={...state,matches:[],war:fresh};
       await api('state',clean);state=clean;draft=null;clearImages();root.clearDraftAfterWarReset?.();selected=null;tab='teams';page='war';busy=false;render();toast('Ready for a new tournament. Add its teams to begin.');
     }catch(e){toast(e.message,'error');}
     finally{resetting=false;busy=false;controls.forEach(control=>{if(control.isConnected)control.disabled=false;});if(button?.isConnected){button.disabled=false;button.textContent='Start a new tournament…';}}
@@ -86,7 +97,7 @@
   window.warNew=async set=>{
     if(busy)return toast('Wait for the current results to finish.','warning');
     const p=progress(state,set);
-    if(p.played>=p.target)return toast('All six matches are saved. Start a new tournament to continue.','error');
+    if(p.played>=p.target)return toast(`All ${p.target} matches are saved. Start a new tournament to continue.`,'error');
     await oldNew(set);
     if(page==='upload'&&!draft&&document.querySelector('#war-stage')){
       const stage=document.querySelector('#war-stage');stage.value=set;stage.dispatchEvent(new Event('change'));
@@ -126,13 +137,13 @@
   window.comfortResult=id=>{selected=id;go('results');};
   function tools(){
     return `<details class="war-tools"><summary>Start a new tournament</summary><div class="war-tools-body">
-      <div class="war-setting war-danger"><div><h3>Start a new tournament</h3><p>Clears the six matches and the team list so you can add the next slot list. Learned player name corrections stay.</p></div><button type="button" class="danger war-reset" onclick="comfortResetWar()">Start a new tournament…</button></div>
+      <div class="war-setting war-danger"><div><h3>Start a new tournament</h3><p>Clears the saved matches and the team list so you can add the next slot list. Learned player name corrections stay.</p></div><button type="button" class="danger war-reset" onclick="comfortResetWar()">Start a new tournament…</button></div>
     </div></details>`;
   }
   window.renderWar=function(){
     const st=status(),items=attention(),fresh=!state.matches.length&&!loaded();
-    const start=`<div class="war-start"><p class="war-start-title">Getting started</p><ol class="home-steps"><li><strong>Add the teams.</strong> Paste your slot list and add the room lobby screenshots. The app learns each team's four players from them.</li><li><strong>Add the six matches.</strong> Upload each match's result screenshots. Clear readings save themselves; you only check the unclear ones.</li></ol></div>`;
-    return `<div class="war-workspace">${pageHead('Your tournament',st.meta.charAt(0).toUpperCase()+st.meta.slice(1),st.action)}<p id="war-feedback" class="error" role="alert" tabindex="-1" hidden></p>${rail()}${attentionList(items)}${fresh?start:''}${body()}${tools()}</div>`;
+    const start=`<div class="war-start"><p class="war-start-title">Getting started</p><ol class="home-steps"><li><strong>Add the teams.</strong> Paste your slot list and add the room lobby screenshots. The app learns each team's four players from them.</li><li><strong>Add the ${progress(state).target} matches.</strong> Upload each match's result screenshots. Clear readings save themselves; you only check the unclear ones.</li></ol></div>`;
+    return `<div class="war-workspace">${pageHead('Your tournament',st.meta.charAt(0).toUpperCase()+st.meta.slice(1),st.action)}<p id="war-feedback" class="error" role="alert" tabindex="-1" hidden></p>${sizePicker()}${rail()}${attentionList(items)}${fresh?start:''}${body()}${tools()}</div>`;
   };
   root.pageMounted=current=>{
     const act=document.querySelector('.page-actions .primary');if(act&&current==='war'){act.setAttribute('aria-keyshortcuts','N');act.title='Shortcut: N';}

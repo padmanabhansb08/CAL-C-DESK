@@ -128,12 +128,12 @@
     }
     return prior.finalize(...args);
   };
-  window.warTarget=set=>change(()=>{
-    const value=Number(document.querySelector('#war-target').value);
+  window.warTarget=(set,count)=>change(()=>{
+    const value=Number(count);
     if(locked(set))throw Error('Reopen this set before changing its match count.');
     if(!Number.isInteger(value)||value<1||value>99||value<matches(state,set).length)throw Error('Choose 1–99 matches, at least the number already saved.');
     state.war.targets[set]=value;
-  },'Set '+set+' match count updated');
+  },'Now playing '+count+' matches');
   window.warQualify=set=>change(()=>{
     const choices=[...document.querySelectorAll('[data-war-tie]:checked')].map(el=>el.value);
     const reason=document.querySelector('#war-tie-reason')?.value.trim()||'';

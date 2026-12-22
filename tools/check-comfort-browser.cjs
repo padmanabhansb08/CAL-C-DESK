@@ -48,6 +48,13 @@ const server=http.createServer((req,res)=>{
     assert.equal(await page.locator('.guide-group').count(),0,'No team allocation screen');
     assert.equal(remote.war,undefined,'Opening the set must not assign teams');
     await page.getByRole('button',{name:'Tournament',exact:true}).click();
+    // The organizer picks 3, 4 or 6 matches; the rail follows the choice.
+    const size=n=>page.locator('.war-size button',{hasText:String(n)});
+    assert.equal(await size(6).getAttribute('aria-pressed'),'true','Six matches is the default');
+    await size(3).click();await page.waitForFunction(()=>document.querySelectorAll('.war-rail .rail-node').length===5);
+    assert.equal(remote.war.targets.A,3,'The chosen size is saved');
+    assert.equal(await page.locator('.war-workspace .page-head > div').first().getAttribute('data-eyebrow'),'3 matches');
+    await size(6).click();await page.waitForFunction(()=>document.querySelectorAll('.war-rail .rail-node').length===8);
     // Teams loaded and one match saved: the next action is match 2 and the standings are on the page.
     remote.war={groups:{A:remote.teams.slice(0,12).map(t=>t.id),B:[]},targets:{A:6,B:6,C:6},qualified:{},decisions:{},cs:{},csFormat:'page-playoff-v1'};
     remote.matches=[match('A','a1')];
@@ -67,7 +74,8 @@ const server=http.createServer((req,res)=>{
     assert.equal(await page.locator('.page-actions').getByRole('button',{name:'Start a new tournament',exact:true}).count(),0);
     assert.equal(await page.locator('.war-tools summary').textContent(),'Start a new tournament');
     await page.evaluate(()=>warNew('A'));
-    await page.getByText('All six matches are saved. Start a new tournament to continue.',{exact:true}).waitFor();
+    await page.getByText('All 6 matches are saved. Start a new tournament to continue.',{exact:true}).waitFor();
+    assert.equal(await page.locator('.war-size button:disabled').count(),2,'Sizes smaller than the saved matches cannot be picked');
     // Standings: the overall table is in front, every match is one tap away, and the points table is one tap to download.
     assert.equal(await page.locator('.war-quick-tables [data-quick-table]').count(),2,'The Tournament page offers the overall table and the zip');
     await page.getByRole('button',{name:'Standings',exact:true}).click();await page.locator('.match-chips').waitFor();

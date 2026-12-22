@@ -73,7 +73,7 @@
     if(set){
       const count=w?.groups?.[set]?.length||0;
       const played=state.matches.filter(m=>m.stage===set).length;
-      text='Match '+(played+1)+' of 6 · counts toward the standings.';
+      text='Match '+(played+1)+' of '+(w?.targets?.[set]||6)+' · counts toward the standings.';
       if(count!==12)text+=' The 12 teams in your first saved points table become the team list.';
     }
     context.textContent=text;context.classList.toggle('is-practice',!set);
