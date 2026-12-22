@@ -11,7 +11,10 @@ from ffk_core.scan_gate import ScanGate, Busy, TimedOut, warm_reader
 
 ROOT = Path(__file__).parent
 def _load_env_file():
-    """Local settings from a .env file next to this program (kept out of git). Real environment variables always win."""
+    """Local settings from a .env file next to this program (kept out of git). Real environment variables always win.
+    The checks set FFK_NO_ENV_FILE so your own keys and sign-in settings never change what they test."""
+    if os.environ.get('FFK_NO_ENV_FILE'):
+        return
     try:
         lines = (ROOT / '.env').read_text(encoding='utf-8').splitlines()
     except OSError:

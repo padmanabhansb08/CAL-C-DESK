@@ -10,6 +10,8 @@ const browser=['check-comfort-forms','check-scan-progress','check-comfort-browse
 const pythonChecks=['check-public-pricing','check-default-rosters','check-match-deletion','check-tournament-locks','check-security-policy','check-validation','check-ops','check-postgres','check-ocr-reasoning','check-ocr-tuning','check-ocr-accuracy','check-lobby','check-wheel','check-backup','check-static','check-setup-token','check-accounts'];
 const jobs=[...logic.map(n=>[n,'node',[path.join(__dirname,n+'.cjs')]]),...pythonChecks.map(n=>[n,python,[path.join(__dirname,n+'.py')]])];
 if(process.env.CHECK_BROWSER||process.argv.includes('--browser'))jobs.push(...browser.map(n=>[n,'node',[path.join(__dirname,n+'.cjs')]]));
+// The checks bring their own settings; your .env (payment keys, sign-in) must not reach them.
+process.env.FFK_NO_ENV_FILE='1';
 let failed=0,passed=0,skippedCount=0;
 for(const [name,cmd,args] of jobs){
   const r=spawnSync(cmd,args,{encoding:'utf8',timeout:600000,cwd:path.resolve(__dirname,'..')});
