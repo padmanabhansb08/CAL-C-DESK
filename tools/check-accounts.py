@@ -91,6 +91,9 @@ class Client:
 ORDERS, PAYMENTS = {}, {}
 
 
+REFUSE_KEYS = []  # non-empty: the stand-in refuses the keys, as Razorpay does for wrong or revoked ones
+
+
 class Razorpay(BaseHTTPRequestHandler):
     """A stand-in for Razorpay's API: it makes orders, and says whether an order was paid and a payment captured."""
 
@@ -106,6 +109,8 @@ class Razorpay(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def allowed(self):
+        if REFUSE_KEYS:
+            return self.send(401, {'error': {'description': 'Authentication failed'}})
         if self.headers.get('Authorization') == 'Basic ' + __import__('base64').b64encode(b'rzp_test_key:rzp_secret').decode():
             return True
         self.send(401, {'error': {'description': 'Authentication failed'}})
@@ -306,6 +311,10 @@ def run(database_url):
             assert ben.call('/api/billing/create-order', {'plan': 'free', 'interval': '30d'})[0] == 400
             assert ben.call('/api/billing/create-order', {'plan': 'pro', 'interval': 'week'})[0] == 400
             before = ben.call('/api/account')[1]['subscription']
+            REFUSE_KEYS.append(True)
+            status, refused = ben.call('/api/billing/create-order', {'plan': 'pro', 'interval': '30d'})
+            REFUSE_KEYS.clear()
+            assert status == 502 and 'payment keys were refused' in refused['error'], ('refused keys are not a sign-out', status, refused)
             status, started = ben.call('/api/billing/create-order', {'plan': 'pro', 'interval': '30d'})
             order = ORDERS['order_TEST001']
             assert status == 200 and started['orderId'] == 'order_TEST001' and started['amount'] == 70000 and started['currency'] == 'INR' and started['keyId'] == 'rzp_test_key', started

@@ -72,6 +72,9 @@ def _call(method, path, body=None):
         with urllib.request.urlopen(request, timeout=20) as reply:
             return json.loads(reply.read() or b'{}')
     except urllib.error.HTTPError as error:
+        if error.code == 401:
+            # Our keys, not the customer's doing. It is not passed on as a 401, which the app reads as "signed out".
+            raise GatewayError('Online payment is unavailable: the payment keys were refused. Please try again later.')
         try:
             detail = json.loads(error.read() or b'{}').get('error', {}).get('description')
         except ValueError:
