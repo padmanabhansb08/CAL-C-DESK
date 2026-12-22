@@ -1,10 +1,34 @@
 # Full local / Docker dependencies (includes server-side OCR).
-# RapidOCR bundles its detection/recognition models, so nothing is downloaded at runtime.
-flask>=3.0
-psycopg2-binary>=2.9
+# Every version is fixed, so a rebuild installs exactly what was tested: a newer ONNX Runtime, OpenCV or NumPy can change
+# what the reader sees. To update: raise versions here, then run tools/check-ocr-accuracy.py inside the built image.
+Flask==3.1.3
+psycopg2-binary==2.9.13
 rapidocr==3.10.0
-onnxruntime>=1.20,<2
-opencv-python-headless
-Pillow
-numpy
-segno>=1.6
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+numpy==2.4.6
+segno==1.6.6
+
+# What the packages above need.
+blinker==1.9.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+click==8.5.1
+colorlog==6.12.0
+flatbuffers==26.12.11
+idna==3.22
+itsdangerous==2.2.0
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+omegaconf==2.4.0
+packaging==26.4
+protobuf==7.37.1
+pyclipper==1.4.0
+PyYAML==6.0.5
+requests==2.34.2
+shapely==2.2.0
+six==1.17.0
+tqdm==4.70.2
+urllib3==2.8.1
+Werkzeug==3.1.9
