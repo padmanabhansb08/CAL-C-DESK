@@ -18,3 +18,4 @@ node_modules/
 scratchpad/
 restored-scoreboard-preview.png
 .env*
+accounts/
