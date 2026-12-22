@@ -155,7 +155,7 @@
   function resetTo(list){if(spinning)return;won=null;stage.classList.remove('is-won');hideReveal();setShown(list);}
   function setupEmbed(){
     document.body.classList.add('embed');
-    try{soundOn=localStorage.getItem('ffk-wheel-sound')!=='0';}catch{soundOn=true;}
+    try{soundOn=localStorage.getItem('ffk-wheel-sound')==='1';}catch{soundOn=false;}
     addEventListener('message',e=>{
       if(e.origin!==location.origin||e.source!==parent)return;const m=e.data||{};
       if(m.type==='wheel-maps'&&Array.isArray(m.maps))resetTo(m.maps.filter(x=>ART[x]));

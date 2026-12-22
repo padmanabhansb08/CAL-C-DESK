@@ -280,12 +280,13 @@ function navAddResults(){
 const WHEEL_ART={Bermuda:'maps/bermuda-wheel.jpg',Purgatory:'maps/purgatory-wheel.jpg',Kalahari:'maps/kalahari-wheel.jpg',NexTerra:'maps/nexterra-wheel.jpg',Solara:'maps/solara-wheel.jpg',Alpine:'maps/alpine-wheel.jpg'},WHEEL_MAPS=Object.keys(WHEEL_ART);
 let wheelBroadcastURL=null,wheelSpinning=false;
 function wheelSaved(){try{const s=JSON.parse(localStorage.getItem('ffk-wheel-maps')||'null');return Array.isArray(s)?s:null;}catch{return null;}}
-function wheelSoundOn(){try{return localStorage.getItem('ffk-wheel-sound')!=='0';}catch{return true;}}
+// The control page starts silent (the host may be on a call or live); the choice is kept on this device. The broadcast screen has its own sound.
+function wheelSoundOn(){try{return localStorage.getItem('ffk-wheel-sound')==='1';}catch{return false;}}
 function wheelPage(){
   const saved=wheelSaved();
   return header('Final match','Map wheel',`<button type="button" id="wheel-copy">Copy broadcast link</button><button type="button" id="wheel-open">${uiIcon('open_in_new',{size:'sm'})} <span>Open broadcast screen</span></button>`)
     +`<p class="team-list-intro">Choose the maps, then spin. The server draws the map at random and every broadcast screen plays the same spin live.</p>
-    <div class="wheel-layout"><div class="wheel-frame"><iframe id="wheel-frame" src="/wheel.html?v=7#embed=1" title="Final map wheel" allow="autoplay; fullscreen"></iframe>
+    <div class="wheel-layout"><div class="wheel-frame"><iframe id="wheel-frame" src="/wheel.html?v=8#embed=1" title="Final map wheel" allow="autoplay; fullscreen"></iframe>
     <button type="button" class="wheel-fullscreen" id="wheel-fullscreen" aria-label="Show the wheel full screen" title="Full screen">${uiIcon('fullscreen',{size:'md'})}</button>
     <div class="wheel-fs-bar" aria-label="Full screen wheel controls"><button type="button" class="primary wheel-fs-spin" id="wheel-fs-spin">${uiIcon('casino',{size:'md'})} <span>Spin the wheel</span></button><button type="button" class="wheel-fs-exit" id="wheel-fs-exit">Exit full screen</button></div></div>
     <div class="wheel-actions"><button type="button" class="primary brand-main-action wheel-spin" id="wheel-spin">${uiIcon('casino',{size:'md'})} <span>Spin the wheel</span></button><label class="wheel-sound"><input type="checkbox" id="wheel-sound" ${wheelSoundOn()?'checked':''}> Sound</label></div>

@@ -134,6 +134,10 @@ const server=http.createServer((req,res)=>{
       const spin=await page.locator('#wheel-spin').boundingBox();
       assert.ok(spin.y>=0&&spin.y+spin.height<=height&&spin.height>=44,`Spin is visible at ${width}x${height}`);
     }
+    // The control page is silent until the organizer turns sound on, and remembers that choice.
+    assert.equal(await page.locator('#wheel-sound').isChecked(),false,'Sound starts off');
+    await page.locator('#wheel-sound').check();await page.evaluate(()=>render());
+    assert.equal(await page.locator('#wheel-sound').isChecked(),true,'The sound choice is remembered');
     assert.deepEqual(errors,[]);
     console.log('PASS: slot-list-first set, six matches, set winner, old-lock recovery, sign-in persistence, new-set reset and responsive layouts.');
   }finally{await browser.close();}
