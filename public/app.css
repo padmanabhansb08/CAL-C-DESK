@@ -6115,7 +6115,7 @@ html,.sidebar,.main,.content,.table-wrap{scrollbar-width:thin;scrollbar-color:va
 
 /* ── Map wheel page: the broadcast stage (16:9) with the desk's controls under it ─────────── */
 .wheel-layout{display:grid;gap:var(--space-5,20px);margin-top:var(--space-4,16px)}
-.wheel-frame{position:relative;aspect-ratio:16/9;width:100%;border:1px solid var(--c-line);border-radius:var(--r-lg);overflow:hidden;background:#0a0101;box-shadow:0 18px 50px rgb(0 0 0/.45)}
+.wheel-frame{position:relative;aspect-ratio:16/9;width:min(100%,calc(min(60vh,560px)*16/9));margin-inline:auto;border:1px solid var(--c-line);border-radius:var(--r-lg);overflow:hidden;background:#0a0101;box-shadow:0 18px 50px rgb(0 0 0/.45)}
 .wheel-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
 .wheel-fullscreen{position:absolute;right:12px;top:12px;display:grid;place-items:center;width:40px;height:40px;padding:0;border-radius:var(--r-sm);border:1px solid rgb(255 255 255/.18);background:rgb(0 0 0/.55);color:#fff;cursor:pointer;opacity:.75;transition:opacity .15s}
 .wheel-fullscreen:hover,.wheel-fullscreen:focus-visible{opacity:1}
@@ -6132,7 +6132,9 @@ html,.sidebar,.main,.content,.table-wrap{scrollbar-width:thin;scrollbar-color:va
 .wheel-map:has(input:checked) .wheel-map-name{color:#fff}
 .wheel-map:has(input:checked)::after{border-color:var(--c-red);background:var(--c-red) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/13px no-repeat}
 .wheel-map:has(input:focus-visible){outline:2px solid var(--c-focus);outline-offset:2px}
-.wheel-actions{display:flex;flex-wrap:wrap;align-items:center;gap:16px}
+.wheel-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px}
+/* On short windows Spin stays in view. Phones have their own bottom bar and a short stage, so not there. */
+@media (min-width:761px){.wheel-actions{position:sticky;bottom:0;z-index:5;padding:8px 0;background:var(--c-bg)}}
 .wheel-spin{min-height:52px;padding:0 32px;font-size:17px}
 .wheel-sound{display:inline-flex;align-items:center;gap:8px;color:var(--c-text-2);font-weight:500}
 .wheel-sound input[type=checkbox]{all:revert;margin:0;accent-color:var(--c-red);width:18px;height:18px;cursor:pointer}

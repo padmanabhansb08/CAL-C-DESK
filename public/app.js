@@ -288,9 +288,10 @@ function wheelPage(){
     <div class="wheel-layout"><div class="wheel-frame"><iframe id="wheel-frame" src="/wheel.html?v=7#embed=1" title="Final map wheel" allow="autoplay; fullscreen"></iframe>
     <button type="button" class="wheel-fullscreen" id="wheel-fullscreen" aria-label="Show the wheel full screen" title="Full screen">${uiIcon('fullscreen',{size:'md'})}</button>
     <div class="wheel-fs-bar" aria-label="Full screen wheel controls"><button type="button" class="primary wheel-fs-spin" id="wheel-fs-spin">${uiIcon('casino',{size:'md'})} <span>Spin the wheel</span></button><button type="button" class="wheel-fs-exit" id="wheel-fs-exit">Exit full screen</button></div></div>
-    <section class="wheel-controls" aria-label="Wheel controls"><fieldset class="wheel-maps" id="wheel-maps"><legend>Maps on the wheel</legend>${WHEEL_MAPS.map(m=>`<label class="wheel-map"><input type="checkbox" value="${m}" ${!saved||saved.includes(m)?'checked':''}><span class="wheel-map-art" style="background-image:url('assets/${WHEEL_ART[m]}')"></span><span class="wheel-map-name">${m}</span></label>`).join('')}</fieldset>
     <div class="wheel-actions"><button type="button" class="primary brand-main-action wheel-spin" id="wheel-spin">${uiIcon('casino',{size:'md'})} <span>Spin the wheel</span></button><label class="wheel-sound"><input type="checkbox" id="wheel-sound" ${wheelSoundOn()?'checked':''}> Sound</label></div>
-    <p id="wheel-note" class="caption" role="status"></p></section></div>`;
+    <p id="wheel-note" class="caption" role="status"></p>
+    <section class="wheel-controls" aria-label="Maps"><fieldset class="wheel-maps" id="wheel-maps"><legend>Maps on the wheel</legend>${WHEEL_MAPS.map(m=>`<label class="wheel-map"><input type="checkbox" value="${m}" ${!saved||saved.includes(m)?'checked':''}><span class="wheel-map-art" style="background-image:url('assets/${WHEEL_ART[m]}')"></span><span class="wheel-map-name">${m}</span></label>`).join('')}</fieldset>
+    </section></div>`;
 }
 function wheelSelected(){return [...document.querySelectorAll('#wheel-maps input')].filter(b=>b.checked).map(b=>b.value);}
 function wheelSync(){const off=wheelSpinning||wheelSelected().length<2;['#wheel-spin','#wheel-fs-spin'].forEach(id=>{const b=$(id);if(b)b.disabled=off;});$('.wheel-frame')?.classList.toggle('is-spinning',wheelSpinning);}

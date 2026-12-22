@@ -128,6 +128,12 @@ const server=http.createServer((req,res)=>{
     assert.equal(remote.matches.length,0);assert.deepEqual(remote.teams,beforeReset.teams);assert.deepEqual(remote.war.qualified,{});assert.deepEqual(remote.war.groups,{A:[],B:[]});assert.deepEqual(remote.war.cs,{});
     assert.deepEqual(remote.war.targets,{A:6,B:6,C:6},'Starting a new set must restore six matches');
     assert.equal(await page.evaluate(()=>draft),null);assert.equal(await page.evaluate(()=>localStorage.getItem('ffk-match-draft-v1')),null);
+    // Map wheel: Spin is on screen without scrolling on common laptop sizes.
+    for(const [width,height] of [[1366,768],[1440,900]]){
+      await page.setViewportSize({width,height});await page.evaluate(()=>go('wheel'));await page.locator('#wheel-spin').waitFor();
+      const spin=await page.locator('#wheel-spin').boundingBox();
+      assert.ok(spin.y>=0&&spin.y+spin.height<=height&&spin.height>=44,`Spin is visible at ${width}x${height}`);
+    }
     assert.deepEqual(errors,[]);
     console.log('PASS: slot-list-first set, six matches, set winner, old-lock recovery, sign-in persistence, new-set reset and responsive layouts.');
   }finally{await browser.close();}
