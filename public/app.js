@@ -136,7 +136,7 @@ async function api(path,data,options={}){
   if(!r.ok){
     const expired=r.status===401&&!['login','session','logout'].includes(path);
     const e=Error(expired?'Your sign-in has ended. Sign in again; your match draft is kept.':body.error||(r.status===429?'Too many requests. Wait a moment and try again.':'Request failed'));
-    e.status=r.status;e.busy=!!body.busy;e.expired=expired;if(expired)sessionExpired();throw e;
+    e.status=r.status;e.busy=!!body.busy;e.limit=!!body.limit;e.expired=expired;if(expired)sessionExpired();throw e;
   }
   return body;
 }
@@ -170,7 +170,17 @@ function toast(message,type='success',actions=[]){
 // A message belongs to the page it was shown on: moving to another page clears it.
 function dismissToast(){const node=$('#toast');if(node){clearTimeout(toastTimer);node.style.display='none';}}
 
-async function save(){await api('state',state);}
+async function save(){const saved=await api('state',state);if(saved?.matchQuota)window.matchQuota=saved.matchQuota;}
+// The plan's monthly matches (accounts only). The server decides; this only says so before the work is done, not after.
+const quotaLeft=()=>{const q=window.matchQuota;return !q||q.limit==null?Infinity:Math.max(0,q.limit-q.used);};
+function quotaNotice(){
+  const q=window.matchQuota,left=quotaLeft();if(left===Infinity)return '';
+  return `<div class="account-notice quota-notice" role="status"><span>${left?`Free plan: ${left} of ${q.limit} matches left this month.`:`You have used your ${q.limit} free matches this month. You can add more from ${esc(q.resets)}.`}</span><button type="button" class="${left?'plain-action':'primary'}" onclick="openPlans()">${left?'See plans':'Get unlimited matches'}</button></div>`;
+}
+async function quotaStop(message){
+  const q=window.matchQuota;
+  if(await confirmAction({title:'Free matches used for this month',message:message||`The Free plan includes ${q.limit} matches a month, and you have used them. You can save more from ${q.resets}, or choose Pro for unlimited matches.`,accept:'See plans',cancel:'Not now'}))openPlans();
+}
 
 // Every dialog is named by its first heading, so screen readers announce what opened.
 let modalCount=0;
@@ -186,7 +196,7 @@ async function go(next){if(busy){toast('Wait for screenshot reading to finish.',
 
 window.addEventListener('beforeunload',e=>{if(busy||(draft&&(!window.isMatchDraftSaved||!window.isMatchDraftSaved()))){e.preventDefault();e.returnValue='';}});
 
-async function init(){try{const early=window.earlyApi;window.earlyApi=null;const session=(early&&await early.session)||await api('session');window.accountMode=!!session.accounts;WarBrand.apply(session.brand);if(!session.authenticated)return session.accounts?accountAuth(session):auth(session.setup,session.setupRequiresToken);if(session.accounts){claimBrowser(session.accountId);window.accountEmail=session.email;}storageTemporary=session.persistentStorage===false;databaseId=session.databaseId||null;state=(early&&await early.state)||await api('state');render();offerLocalCopy();}catch(e){$('#app').innerHTML='<div class="auth"><h1>Unable to connect</h1><p>'+esc(e.message)+'</p><button onclick="location.reload()">Retry</button></div>';}}
+async function init(){try{const early=window.earlyApi;window.earlyApi=null;const session=(early&&await early.session)||await api('session');window.accountMode=!!session.accounts;WarBrand.apply(session.brand);if(!session.authenticated)return session.accounts?accountAuth(session):auth(session.setup,session.setupRequiresToken);if(session.accounts){claimBrowser(session.accountId);window.accountEmail=session.email;window.matchQuota=session.matchQuota||null;}storageTemporary=session.persistentStorage===false;databaseId=session.databaseId||null;state=(early&&await early.state)||await api('state');render();offerLocalCopy();}catch(e){$('#app').innerHTML='<div class="auth"><h1>Unable to connect</h1><p>'+esc(e.message)+'</p><button onclick="location.reload()">Retry</button></div>';}}
 
 function auth(setup,needsToken=false){
   const action=setup?'Create organizer password':'Sign in';
@@ -533,7 +543,7 @@ async function finalize(auto=false){
   const learnedNames=WarOCR.rememberAliases(state.teams,draft.rows);
   const m=structuredClone(draft);m.rows=m.rows.filter(r=>!r.noResult);if(m.rows.length<12)m.pool=(typeof WarTournament==='undefined'?state.teams:WarTournament.availableTeams(state,draft.stage)).map(t=>t.id);m.rows.forEach(r=>{r.teamName=state.teams.find(t=>t.id===r.teamId).name;delete r.flags;delete r._read;delete r.hostTouched;r.players.forEach(p=>{delete p.ocrRegion;delete p.killEdited;delete p.evidenceCrop;delete p.identityEdited;});});m.created=new Date().toISOString();
   busy=true;state.matches.push(m);
-  try{await save();}catch(e){state.matches.pop();state.teams=rosterBefore;if(warBefore===undefined)delete state.war;else state.war=warBefore;busy=false;toast(e.message,'error');return;}
+  try{await save();}catch(e){state.matches.pop();state.teams=rosterBefore;if(warBefore===undefined)delete state.war;else state.war=warBefore;busy=false;if(e.limit){quotaStop(e.message+' This match is kept on this device.');return;}toast(e.message,'error');return;}
   let message=(auto?'Saved automatically: all 12 teams read with confidence':'Verified match saved')+(learnedNames?' · '+learnedNames+' player name corrections remembered':'');
   try{
     const records=WarOCRLearning.capture({...draft,created:m.created},images,(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;});
@@ -551,7 +561,7 @@ function clearImages(){images.forEach(x=>URL.revokeObjectURL(x.url));images=[];}
 
 async function discard(){if(await confirmAction({title:'Discard this match?',message:'The unsaved results will be removed.',accept:'Discard match',cancel:'Keep editing'})){draft=null;clearImages();render();}}
 
-function bind(){if(page==='upload'){$('#scan').onclick=()=>scan();$('#manual').onclick=async()=>{if(draft&&!await confirmAction({title:'Start fresh?',message:'This will replace the current results with an empty match.',accept:'Start fresh',cancel:'Keep results'}))return;clearImages();draft={id:uid(),name:$('#match-name').value,map:$('#match-map').value,stage:$('#war-stage')?.value||undefined,entry:'manual',rows:blankRows()};redrawReview();};bindReview();showSources();}if(page==='results'&&$('#match-select'))$('#match-select').onchange=e=>{selected=e.target.value;render();};}
+function bind(){if(page==='upload'){$('#scan').onclick=()=>scan();$('#manual').onclick=async()=>{if(!quotaLeft())return quotaStop();if(draft&&!await confirmAction({title:'Start fresh?',message:'This will replace the current results with an empty match.',accept:'Start fresh',cancel:'Keep results'}))return;clearImages();draft={id:uid(),name:$('#match-name').value,map:$('#match-map').value,stage:$('#war-stage')?.value||undefined,entry:'manual',rows:blankRows()};redrawReview();};bindReview();showSources();}if(page==='results'&&$('#match-select'))$('#match-select').onchange=e=>{selected=e.target.value;render();};}
 
 // The screenshots behind the current results: always visible above the check, each one can be viewed
 // full size (and zoomed) or have its result panels adjusted.
@@ -576,6 +586,7 @@ function openSource(i,region){
 
 function mapChosen(){const map=$('#match-map');if(map&&!map.value){toast('Choose the map for this match first.','error');map.focus();return false;}return true;}
 async function scan(skipConfirm=false){
+  if(!quotaLeft())return quotaStop();
   if((typeof WarTournament==='undefined'?state.teams:WarTournament.availableTeams(state,$('#war-stage')?.value||'A')).length<12)return toast('Load the slot list on the Tournament page before reading a match.','error');
   const files=[...$('#screenshots').files];
   if(!files.length)return toast('Select your result screenshots first.','error');
@@ -680,9 +691,9 @@ function rankedRows(m){if(m.isOverall)return m.rows;return m.rows.slice().sort((
 async function deleteMatch(){
   if(busy)return toast('Wait for the current operation to finish.','warning');
   const match=state.matches.find(m=>m.id===selected);if(!match)return;
-  if(!await confirmAction({title:'Delete match?',message:`“${match.name}” and its results will be permanently deleted. Your teams will stay saved.`,accept:'Delete match',cancel:'Keep match'}))return;
+  if(!await confirmAction({title:'Delete match?',message:`“${match.name}” and its results will be permanently deleted. Your teams will stay saved.${quotaLeft()===Infinity?'':' It still counts toward this month’s free matches, unless you saved it in the last 10 minutes.'}`,accept:'Delete match',cancel:'Keep match'}))return;
   busy=true;
-  try{state=await api('matches/delete',{id:match.id});selected=state.matches.at(-1)?.id||null;render();toast('Match deleted');}
+  try{state=await api('matches/delete',{id:match.id});selected=state.matches.at(-1)?.id||null;if(quotaLeft()!==Infinity)window.matchQuota=(await api('session')).matchQuota||window.matchQuota;render();toast('Match deleted');}
   catch(e){toast('Could not delete match: '+e.message,'error');}
   finally{busy=false;}
 }

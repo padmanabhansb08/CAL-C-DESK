@@ -14,21 +14,26 @@
   const initial=()=>(info?.name||window.accountEmail||'?').trim().charAt(0).toUpperCase();
   const tick=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 
+  // The sidebar and the upload page show the plan and its matches; both change the moment a payment goes through.
+  function learn(){
+    const plan=planOf(info.subscription.plan),u=info.usage;window.accountPlanName=plan.name+' plan';
+    window.matchQuota={used:u.matchesThisMonth,limit:u.enforced?plan.limits?.matchesPerMonth??null:null,resets:u.resets};
+  }
   async function load(){
-    try{info=await api('account');failed='';window.accountPlanName=planOf(info.subscription.plan).name+' plan';}catch(e){failed=e.message;}
+    try{info=await api('account');failed='';learn();}catch(e){failed=e.message;}
     if(page==='account')render();
     if(info?.admin)loadAdmin();
   }
   root.accountRetry=()=>{failed='';render();};
 
   const STATUS={
-    early_access:['Early access','ok'],complimentary:['Complimentary','ok'],trialing:['Trial','ok'],active:['Active','ok'],past_due:['Payment failed','warn'],canceled:['Cancelled','muted'],expired:['Ended','muted']
+    early_access:['Active','ok'],complimentary:['Complimentary','ok'],trialing:['Trial','ok'],active:['Active','ok'],past_due:['Payment failed','warn'],canceled:['Cancelled','muted'],expired:['Ended','muted']
   };
   const PAY_STATUS={pending:['Waiting for approval','warn'],approved:['Paid','ok'],rejected:['Not approved','muted']};
   function statusLine(sub){
     const plan=planOf(sub.plan).name,end=day(sub.currentPeriodEnd);
     switch(sub.status){
-      case 'early_access':return 'You are on the Free plan with early access: everything is unlocked while paid plans are being finished. Nothing is charged.';
+      case 'early_access':{const n=planOf(sub.plan).limits?.matchesPerMonth;return `You are on the Free plan${n==null?'':`: ${n} matches a month`}. Nothing is charged.`;}
       case 'complimentary':return 'This account is complimentary. It is never billed.';
       case 'trialing':return `Your ${plan} trial ends on ${end}.`;
       case 'past_due':return `The last payment for ${plan} failed. Update your payment method to keep it.`;
@@ -106,10 +111,10 @@
   function usagePanel(){
     const plan=planOf(info.subscription.plan),u=info.usage,limits=plan.limits||{};
     return `<section class="account-card"><h2>Usage</h2><p class="caption">This month on the ${esc(plan.name)} plan.</p>
-      ${meter('Matches saved this month',u.matchesThisMonth,limits.matchesPerMonth)}
+      ${meter('Matches saved this month',u.matchesThisMonth,limits.matchesPerMonth,limits.matchesPerMonth!=null&&u.resets?'Starts again on '+u.resets+'. Deleted matches still count, except in the first 10 minutes.':'')}
       <div class="usage-row"><div class="usage-line"><span>Teams saved</span><strong>${u.teams}</strong></div></div>
       <div class="usage-row"><div class="usage-line"><span>Matches saved in total</span><strong>${u.matchesTotal}</strong></div></div>
-      ${u.enforced?'':'<p class="account-notice">Early access: plan limits are not applied yet, so nothing stops you at the limit.</p>'}</section>`;
+      ${u.enforced?'':'<p class="account-notice">Plan limits are not applied right now, so nothing stops you at the limit.</p>'}</section>`;
   }
 
   function securityPanel(){
@@ -139,6 +144,8 @@
       <div class="account-body">${(panels[tab]||profilePanel)()}</div></div>`;
   };
   root.openAccount=()=>{tab='profile';go('account');};
+  // Straight to the plans, also from an unfinished match: its draft is kept on this device.
+  root.openPlans=()=>{if(busy)return;tab='plan';page='account';render();};
   root.accountTab=id=>{tab=id;render();window.scrollTo?.(0,0);if(id==='payments')loadAdmin();};
   root.accountInterval=value=>{interval=value;render();};
 
@@ -245,7 +252,7 @@
   async function afterPayment(paid){
     let tries=0;
     for(;;){
-      try{info=await api('account');window.accountPlanName=planOf(info.subscription.plan).name+' plan';}catch{break;}
+      try{info=await api('account');learn();}catch{break;}
       if(info.subscription.plan!=='free'){tab='plan';if(page==='account')render();return toast(`Payment received. Your ${planOf(info.subscription.plan).name} plan is on.`,'success');}
       if(paid||++tries>=8)break;
       await new Promise(r=>setTimeout(r,3000));

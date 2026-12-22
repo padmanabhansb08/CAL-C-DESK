@@ -55,7 +55,7 @@
   }
   intake=function(){
     const reviewed=draft?.rows.filter(r=>r.confirmed).length||0;
-    return header('Match workflow',draft?'Check match results':'New match')+`<ol class="workflow"><li class="${draft?'done':'current'}"><b>1</b> Upload</li><li class="${draft?'current':''}"><b>2</b> Check results</li><li class="${reviewed===12?'current':''}"><b>3</b> Save & export</li></ol>
+    return header('Match workflow',draft?'Check match results':'New match')+`<ol class="workflow"><li class="${draft?'done':'current'}"><b>1</b> Upload</li><li class="${draft?'current':''}"><b>2</b> Check results</li><li class="${reviewed===12?'current':''}"><b>3</b> Save & export</li></ol>${quotaNotice()}
       <details class="panel intake-panel comfort-intake" ${draft?'':'open'}><summary>${draft?'Match setup & screenshots':'Set up this match'}</summary>
       <p class="comfort-intake-intro">Add the final result screenshots. You can pick the map while they are read.</p>
       <div class="form-grid comfort-match-fields">${stagePicker(draft?.stage||'')}<label>Match name<input id="match-name" maxlength="70" value="${esc((draft?.name||'Match '+(state.matches.length+1)).replace(/^Set [ABC] · /,''))}" placeholder="For example, Match 1"></label><label>Map<select id="match-map" aria-label="Map played in this match" required><option value="" ${draft?.map?'':'selected'} disabled>Choose the map…</option>${MAPS.map(map=>`<option ${draft?.map===map?'selected':''}>${map}</option>`).join('')}</select></label></div>      <div class="comfort-set-context" id="comfort-set-context" role="status"></div>

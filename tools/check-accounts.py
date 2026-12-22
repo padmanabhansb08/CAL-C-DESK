@@ -19,8 +19,8 @@ from urllib.parse import parse_qs, urlparse
 ROOT = Path(__file__).resolve().parent.parent
 RUN = uuid.uuid4().hex[:8]
 USERS = {f'{name}-{RUN}@example.com': {'id': str(uuid.uuid4()), 'password': 'correct-horse-battery', 'confirmed': name != 'new'}
-         for name in ('asha', 'ben', 'new')}
-ASHA, BEN, NEW = USERS
+         for name in ('asha', 'ben', 'new', 'cara')}
+ASHA, BEN, NEW, CARA = USERS
 
 
 class Supabase(BaseHTTPRequestHandler):
@@ -225,7 +225,7 @@ def run(database_url):
             status, info = ben.call('/api/account')
             assert status == 200 and info['email'] == BEN and info['subscription'] == {'plan': 'free', 'status': 'early_access', 'interval': None, 'currentPeriodEnd': None, 'cancelAtPeriodEnd': False}, info
             assert [p['id'] for p in info['plans']] == ['free', 'pro'] and info['plans'][1]['price'] == {'15d': 500, '30d': 700, 'year': 4745} and info['billingReady'] is True and info['interest'] is None
-            assert info['usage']['matchesThisMonth'] == 0 and info['usage']['enforced'] is False
+            assert info['usage']['matchesThisMonth'] == 0 and info['usage']['enforced'] is True
             assert asha.call('/api/account')[1]['subscription']['status'] == 'complimentary', 'the owner account is not billed'
             assert ben.call('/api/account/profile', {'name': '  Ben\x00  Cole\n'})[1]['name'] == 'Ben Cole', 'one clean line'
             assert ben.call('/api/account/profile', {'name': 5})[0] == 400
@@ -378,6 +378,45 @@ def run(database_url):
                 first_end = sub['currentPeriodEnd']
             assert [p.get('test') for p in asha.call('/api/account')[1]['payments']][-3:] == [True, True, True]
             assert asha.call('/api/account')[1]['payments'][-1]['amount'] == 10
+            # Free plan: 2 matches a month, counted by the server whatever the browser says.
+            cara = Client(port)
+            assert cara.call('/api/account/signin', {'email': CARA, 'password': 'correct-horse-battery'})[0] == 200
+            assert cara.call('/api/session')[1]['matchQuota']['limit'] == 2 and asha.call('/api/session')[1]['matchQuota']['limit'] is None
+            squad = {'id': 't1', 'name': 'CARA SQUAD', 'players': [{'id': f'c{i}', 'name': f'C{i}'} for i in range(4)]}
+            def match(mid, created='2020-01-01T00:00:00.000Z'):
+                return {'id': mid, 'name': mid, 'map': 'Bermuda', 'created': created, 'rows': [{'placement': 1, 'teamId': 't1', 'teamName': 'CARA SQUAD', 'adjustments': [],
+                        'players': [{'playerId': f'c{i}', 'name': f'C{i}', 'kills': 1} for i in range(4)]}]}
+            def save(client, *ids, teams=(squad,)):
+                return client.call('/api/state', {'teams': list(teams), 'matches': [match(i) for i in ids]})
+            status, saved = save(cara, 'm1')
+            assert status == 200 and saved['matchQuota']['used'] == 1, saved
+            assert save(cara, 'm1', 'm2')[1]['matchQuota']['used'] == 2, 'an old date does not dodge the count'
+            status, refused = save(cara, 'm1', 'm2', 'm3')
+            assert status == 402 and refused['limit'] is True and 'choose Pro' in refused['error'], refused
+            assert len(cara.call('/api/state')[1]['matches']) == 2, 'a refused save changes nothing'
+            assert save(cara, 'm1', 'm2', teams=({**squad, 'name': 'CARA RENAMED'},))[0] == 200, 'teams stay editable at the limit'
+            assert save(cara)[0] == 200 and save(cara, 'm3')[0] == 402, 'clearing the tournament does not reset the count'
+            assert save(cara, 'm1', 'm2')[0] == 200, 'a match already counted can come back'
+            assert cara.call('/api/matches/delete', {'id': 'm2'})[0] == 200
+            assert cara.call('/api/session')[1]['matchQuota']['used'] == 1 and save(cara, 'm1', 'm3')[0] == 200, 'a quick undo is given back'
+            backup = cara.call('/api/backup')[1]
+            stamp = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())
+            backup['state']['matches'] = [match(i, stamp) for i in ('b1', 'b2', 'b3')]
+            assert cara.call('/api/state/restore', backup)[0] == 200, 'a backup is never refused'
+            assert cara.call('/api/session')[1]['matchQuota']['used'] == 5 and save(cara, 'b1', 'b2', 'b3', 'b4')[0] == 402
+            assert save(asha, *['p%d' % i for i in range(5)], teams=[*asha.call('/api/state')[1]['teams'], squad])[0] == 200, 'the owner is not limited'
+            # Months, undo time and paid plans, without waiting for them.
+            sys.path.insert(0, str(ROOT))
+            from ffk_core import plans
+            at = lambda text: __import__('datetime').datetime.fromisoformat(text).timestamp()
+            dec, jan = at('2026-12-31T23:59:00+05:30'), at('2027-01-01T00:01:00+05:30')
+            assert plans.month_of(dec) == '2026-12' and plans.month_of(jan) == '2027-01' and plans.next_month(dec) == '1 January'
+            book, added = plans.add_matches(plans.ledger(None, {}, dec), {}, {'matches': [match('x')]}, dec)
+            assert added == 1 and plans.ledger(book, {}, dec) == book and plans.ledger(book, {}, jan)['ids'] == {}, 'a new month starts at zero'
+            assert plans.remove_match(book, 'x', dec + 599)['ids'] == {} and plans.remove_match(book, 'x', dec + 601) == book
+            old = {'matches': [match('y', '2026-12-05T10:00:00.000Z'), match('z', '2026-11-05T10:00:00.000Z')]}
+            assert list(plans.ledger(None, old, dec)['ids']) == ['y'], 'accounts from before the count start with this month only'
+            assert plans.match_limit({'plan': 'pro'}) is None and plans.match_limit({'plan': 'free'}) == 2
             # A period that ran out is the Free plan again.
             sys.path.insert(0, str(ROOT))
             from ffk_core import plans

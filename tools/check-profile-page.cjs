@@ -7,7 +7,7 @@ const PLANS=[
   {id:'free',name:'Free',tagline:'Run your first tournaments',price:{'15d':0,'30d':0,year:0},limits:{matchesPerMonth:2,templates:1},features:['2 matches a month']},
   {id:'pro',name:'Pro',tagline:'Every week',highlight:true,price:{'15d':500,'30d':700,year:4745},limits:{matchesPerMonth:null,templates:null},features:['Unlimited matches']}];
 let info,calls;
-const fresh=()=>{info={email:'asha@example.com',name:'',subscription:{plan:'free',status:'early_access',interval:null,currentPeriodEnd:null,cancelAtPeriodEnd:false},plans:PLANS,currency:'INR',usage:{matchesThisMonth:10,matchesTotal:14,teams:24,month:'2026-12',enforced:false},billingReady:false,interest:null};calls=[];};
+const fresh=()=>{info={email:'asha@example.com',name:'',subscription:{plan:'free',status:'early_access',interval:null,currentPeriodEnd:null,cancelAtPeriodEnd:false},plans:PLANS,currency:'INR',usage:{matchesThisMonth:10,matchesTotal:14,teams:24,month:'2026-12',resets:'1 January',enforced:true},billingReady:false,interest:null};calls=[];};
 const server=http.createServer((req,res)=>{
   const target=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));
   if(!target.startsWith(root+path.sep)){res.writeHead(403);return res.end();}
@@ -24,7 +24,7 @@ const server=http.createServer((req,res)=>{
     await page.route('https://checkout.razorpay.com/**',route=>route.fulfill({contentType:'application/javascript',body:"window.__rzp=[];window.Razorpay=function(o){this.o=o;this.h={};window.__rzp.push(this);this.on=function(e,f){this.h[e]=f;};this.open=function(){window.__rzpOpen=(window.__rzpOpen||0)+1;};};"}));
     await page.route('**/api/**',async route=>{
       const p=new URL(route.request().url()).pathname,body=route.request().postDataJSON?.()||{};calls.push([p,body]);
-      if(p==='/api/session')return route.fulfill({json:{authenticated:true,accounts:true,brand:'general',email:info.email,accountId:'00000000-0000-4000-8000-000000000001',persistentStorage:true}});
+      if(p==='/api/session')return route.fulfill({json:{authenticated:true,accounts:true,brand:'general',email:info.email,accountId:'00000000-0000-4000-8000-000000000001',persistentStorage:true,matchQuota:{used:info.usage.matchesThisMonth,limit:info.subscription.plan==='free'?2:null,resets:'1 January'}}});
       if(p==='/api/state')return route.fulfill({json:{teams:[],matches:[]}});
       if(p==='/api/ocr/status')return route.fulfill({json:{available:false}});
       if(p==='/api/account')return route.fulfill({json:info});
@@ -57,7 +57,7 @@ const server=http.createServer((req,res)=>{
     assert.equal(await page.locator('.plan-card').count(),2,'Free and Pro');
     assert.equal(await page.locator('.segmented button').count(),3,'15 days, 30 days, 1 year');
     assert.equal(await page.locator('.plan-card.is-current h3').textContent(),'Free');
-    assert.match(await page.locator('.status-pill').textContent(),/Early access/);
+    assert.match(await page.locator('.status-pill').textContent(),/Active/);
     assert.match(await page.locator('.plan-card.is-featured .plan-price').textContent(),/700\s*\/30 days/,'30 days is the default view');
     await page.getByRole('button',{name:/^1 year/}).click();
     assert.match(await page.locator('.plan-card.is-featured .plan-price').textContent(),/4,745\s*\/year/);
@@ -75,7 +75,8 @@ const server=http.createServer((req,res)=>{
     await page.getByRole('button',{name:'Usage'}).click();
     assert.match(await page.locator('.usage-line').first().textContent(),/10 of 2/);
     assert.equal(await page.locator('.usage-bar').getAttribute('aria-valuenow'),'2');
-    assert.match(await page.locator('.account-notice').textContent(),/not applied yet/);
+    assert.match(await page.locator('.usage-row').first().textContent(),/Starts again on 1 January/);
+    assert.equal(await page.locator('.account-notice').count(),0,'Limits are applied, so nothing says otherwise');
 
     // Security and data: the reset link, and deleting the account is on this page and asks for the email.
     await page.getByRole('button',{name:'Security'}).click();
@@ -153,6 +154,25 @@ const server=http.createServer((req,res)=>{
     assert.deepEqual(calls.filter(c=>c[0]==='/api/billing/create-order').at(-1)[1],{plan:'pro',interval:'year',test:true});
     info.admin=false;await page.goto(base);await page.locator('.account-chip').click();await page.getByRole('button',{name:'Plan & billing'}).click();
     assert.equal(await page.locator('.test-pay').count(),0,'Customers never see the test row');
+
+    // Free matches: the upload page says how many are left, stops before any work is done, and leads to the plans.
+    info.usage.matchesThisMonth=1;await page.goto(base);await page.evaluate(()=>go('upload'));
+    assert.match(await page.locator('.quota-notice').textContent(),/1 of 2 matches left this month/);
+    info.usage.matchesThisMonth=2;await page.goto(base);await page.evaluate(()=>go('upload'));
+    assert.match(await page.locator('.quota-notice').textContent(),/used your 2 free matches this month.*1 January/);
+    await page.locator('#manual').click();
+    assert.match(await page.locator('.action-confirmation').textContent(),/choose Pro for unlimited/);
+    assert.equal(await page.evaluate(()=>draft),null,'No match is started at the limit');
+    await page.locator('.action-confirmation').getByRole('button',{name:'See plans'}).click();
+    await page.locator('.plan-card.is-featured').waitFor();
+    for(const width of [390,1366]){
+      await page.setViewportSize({width,height:844});await page.evaluate(()=>go('upload'));
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'The notice fits at '+width);
+      if(process.env.SHOTS)await page.screenshot({path:path.join(process.env.SHOTS,`quota-${width}.png`)});
+    }
+    info.subscription={plan:'pro',status:'active',interval:'30d',currentPeriodEnd:1798761600,cancelAtPeriodEnd:false};
+    await page.goto(base);await page.evaluate(()=>go('upload'));
+    assert.equal(await page.locator('.quota-notice').count(),0,'Pro sees no limit');
     assert.deepEqual(errors,[],'No script errors');
     console.log('PASS: account page: profile name, plans and prices, choosing a plan saves intent only, usage meter, security, deletion, paid status.');
     await browser.close();

@@ -364,15 +364,25 @@ class Handler(SimpleHTTPRequestHandler):
         if not self.authorized():
             return self.reply(401, {'error': 'Please sign in.'})
         profile = json.loads(get('profile') or '{}')
-        subscription = plans.subscription(json.loads(get('subscription') or 'null'), brand.for_email(self.email) == 'ffk')
+        subscription = self.subscription()
         state = json.loads(get('state') or '{"teams":[],"matches":[]}')
         interest = json.loads(get('plan_interest') or 'null')
         payments = [{k: p.get(k) for k in ('id', 'plan', 'interval', 'amount', 'ref', 'at', 'status', 'decidedAt', 'via', 'test')}
                     for p in json.loads(get('payments') or '[]') if p.get('status') != 'created'][-10:]
         return self.reply(200, {'email': self.email, 'name': profile.get('name', ''), 'subscription': subscription,
-                                'plans': plans.catalog(), 'currency': plans.CURRENCY, 'usage': plans.usage(state),
+                                'plans': plans.catalog(), 'currency': plans.CURRENCY, 'usage': plans.usage(state, plans.ledger(json.loads(get('match_usage') or 'null'), state)),
                                 'billingReady': billing.ready(), 'interest': interest, 'upi': billing.upi() is not None,
                                 'payments': payments, 'admin': self.is_admin(), 'testAmount': plans.TEST_AMOUNT})
+
+    def subscription(self):
+        return plans.subscription(json.loads(get('subscription') or 'null'), brand.for_email(self.email) == 'ffk')
+
+    def match_quota(self):
+        """This month's matches against the plan's limit, so the desk can say so before a match is read."""
+        limit = plans.match_limit(self.subscription())
+        if limit is None:
+            return {'used': 0, 'limit': None, 'resets': plans.next_month()}
+        return plans.quota(plans.ledger(json.loads(get('match_usage') or 'null'), json.loads(get('state') or '{}')), limit)
 
     def is_admin(self):
         """The owner of this War Desk (the FFK design account) approves UPI payments."""
@@ -699,7 +709,8 @@ class Handler(SimpleHTTPRequestHandler):
                 stored_designs[account.owner] = design
             return self.reply(200, {'brand': design, 'contact': os.environ.get('CONTACT_EMAIL', ''), 'business': {k: os.environ.get(v, '') for k, v in (('business', 'BUSINESS_NAME'), ('phone', 'CONTACT_PHONE'), ('address', 'CONTACT_ADDRESS'))}, 'accounts': True, 'google': accounts.google_enabled(), 'authenticated': signed_in, 'setup': False,
                                     **({'email': self.email, 'accountId': account.owner, 'databaseId': account.owner,
-                                        'persistentStorage': bool(accounts.postgres_url()) or storage_persistent()} if signed_in else {})})
+                                        'persistentStorage': bool(accounts.postgres_url()) or storage_persistent(),
+                                        'matchQuota': self.match_quota()} if signed_in else {})})
         if self.path == '/api/session':
             setup = get('password') is None
             signed_in = self.authorized()
@@ -885,6 +896,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(500, {'error': 'Could not save a copy of the current data first, so nothing was changed.'})
             with connect() as db:
                 db.execute('BEGIN IMMEDIATE')
+                if accounts.enabled():
+                    book, held = [db.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone() for key in ('match_usage', 'state')]
+                    book = plans.ledger(json.loads(book[0]) if book else None, json.loads(held[0]) if held else {})
+                    db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)', ('match_usage', json.dumps(plans.record(book, restored))))
                 db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)', ('state', json.dumps(restored)))
                 if spin is not None:
                     db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)', ('map_spin', json.dumps(spin)))
@@ -914,6 +929,10 @@ class Handler(SimpleHTTPRequestHandler):
                 remaining = [m for m in current['matches'] if m.get('id') != match_id]
                 if len(remaining) == len(current['matches']):
                     return self.reply(404, {'error': 'This match has already been removed. Refresh the page.'})
+                if accounts.enabled():
+                    row = db.execute('SELECT value FROM settings WHERE key=?', ('match_usage',)).fetchone()
+                    book = plans.remove_match(plans.ledger(json.loads(row[0]) if row else None, current), match_id)
+                    db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)', ('match_usage', json.dumps(book)))
                 current['matches'] = remaining
                 db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)', ('state', json.dumps(current)))
             return self.reply(200, current)
@@ -1008,6 +1027,8 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path == '/api/state':
             if not isinstance(data.get('teams'), list) or not isinstance(data.get('matches'), list):
                 return self.reply(400, {'error': 'Invalid war data'})
+            limit = plans.match_limit(self.subscription()) if accounts.enabled() else None
+            quota = None
             with connect() as db:
                 db.execute('BEGIN IMMEDIATE')
                 row = db.execute('SELECT value FROM settings WHERE key=?', ('state',)).fetchone()
@@ -1031,8 +1052,17 @@ class Handler(SimpleHTTPRequestHandler):
                 if problem:
                     log.warning('state save refused: %s', problem)
                     return self.reply(422, {'error': 'Not saved: ' + problem})
+                if accounts.enabled():
+                    # Counted inside this transaction, so two tabs saving at once cannot both take the last match.
+                    row = db.execute('SELECT value FROM settings WHERE key=?', ('match_usage',)).fetchone()
+                    book, added = plans.add_matches(plans.ledger(json.loads(row[0]) if row else None, previous), previous, data)
+                    if added and limit is not None and len(book['ids']) > limit:
+                        return self.reply(402, {'error': f'The Free plan includes {limit} matches a month, and you have used them. '
+                                                         f'You can save more from {plans.next_month()}, or choose Pro for unlimited matches.', 'limit': True})
+                    db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)', ('match_usage', json.dumps(book)))
+                    quota = plans.quota(book, limit)
                 db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)', ('state', json.dumps(data)))
-            return self.reply(200, {'ok': True})
+            return self.reply(200, {'ok': True, **({'matchQuota': quota} if quota else {})})
         self.reply(404, {'error': 'Not found'})
 
 def lan_address():
