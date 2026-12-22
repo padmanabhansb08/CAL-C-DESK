@@ -67,17 +67,26 @@ def trusted_hops():
     return 1 if os.environ.get('VERCEL') else 0
 
 
+def on_railway():
+    return bool(os.environ.get('RAILWAY_PROJECT_ID') or os.environ.get('RAILWAY_ENVIRONMENT_ID'))
+
+
 def client_ip(headers, peer):
     """The caller's address, for lockouts and rate limits.
 
     With no trusted proxy this is the TCP peer, so a header such as X-Forwarded-For cannot be used to
     dodge a lockout. With TRUST_PROXY=N the Nth entry from the right of X-Forwarded-For is used, which is
     the address the outermost trusted proxy saw; entries to its left are client-supplied and ignored.
+
+    Railway puts the visitor in X-Real-IP and replaces any copy a visitor sends. Its X-Forwarded-For ends with
+    Railway's own, changing address, so counting from the right would make strangers share one lockout.
     """
+    h = _lower(headers)
+    if on_railway() and h.get('x-real-ip', '').strip():
+        return h['x-real-ip'].strip()
     hops = trusted_hops()
     if hops <= 0:
         return peer or 'unknown'
-    h = _lower(headers)
     if os.environ.get('FLY_APP_NAME') and h.get('fly-client-ip'):
         return h['fly-client-ip'].strip()
     chain = [p.strip() for p in h.get('x-forwarded-for', '').split(',') if p.strip()]

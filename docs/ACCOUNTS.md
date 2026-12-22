@@ -28,7 +28,7 @@ To hide the Google button until this is done, set `GOOGLE_SIGN_IN=0`.
 | `SUPABASE_ANON_KEY` | Project Settings → API → anon / publishable key |
 | `DATABASE_URL` | Connect → **Session pooler** connection string, with your database password |
 | `PUBLIC_URL` | your desk's address (not needed on Render) |
-| `TRUST_PROXY` | `1` behind a host's proxy |
+| `TRUST_PROXY` | `1` behind a host's proxy (not used on Railway, which sends the visitor's address in `X-Real-IP`) |
 
 `DATABASE_URL` keeps accounts' tournaments in Supabase, so redeploys no longer erase them. Without it they are saved
 as files on the server and need a persistent disk.

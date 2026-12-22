@@ -32,7 +32,7 @@ Results, roster, and password hash are stored in `war.sqlite3` (or the `DB_PATH`
 
 `DOMAIN=desk.example.com docker compose -f docker-compose.yml -f docker-compose.https.yml up -d`
 
-**Tell the app how many proxies are in front (`TRUST_PROXY`).** Lockouts and rate limits are per visitor address. Behind a proxy every visitor would otherwise look identical, but trusting forwarded headers blindly would let anyone dodge the lockout by sending fake ones. So forwarded headers are ignored unless you set `TRUST_PROXY=1` (one proxy, as on Render, Fly, Caddy and Vercel; the supplied configs already set it). Leave it unset when people connect directly.
+**Tell the app how many proxies are in front (`TRUST_PROXY`).** Lockouts and rate limits are per visitor address. Behind a proxy every visitor would otherwise look identical, but trusting forwarded headers blindly would let anyone dodge the lockout by sending fake ones. So forwarded headers are ignored unless you set `TRUST_PROXY=1` (one proxy, as on Render, Fly, Caddy and Vercel; the supplied configs already set it). Leave it unset when people connect directly. On Railway nothing needs setting: the app reads the visitor's address from Railway's own `X-Real-IP` header.
 
 **Backups.** A consistent copy of the database is written on start and then every `BACKUP_HOURS` hours (default 6; `0` turns it off) to a `backups/` folder next to the database (or `BACKUP_DIR`), keeping the newest `BACKUP_KEEP` (default 30). Each copy is integrity-checked before it replaces anything. Manual use:
 

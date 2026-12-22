@@ -1118,7 +1118,9 @@ if __name__ == '__main__':
         print('First visit: create the organizer password.', flush=True)
     if os.environ.get('BACKUP_HOURS', '6') not in ('0', '0.0'):
         print(f'Backups: every {os.environ.get("BACKUP_HOURS", "6")} h into {backup.backup_dir(DB)} (keeping {os.environ.get("BACKUP_KEEP", "30")})', flush=True)
-    if os.environ.get('RENDER') or os.environ.get('FLY_APP_NAME') or os.environ.get('TRUST_PROXY'):
+    if policy.on_railway():
+        print("Client addresses come from Railway's X-Real-IP header.", flush=True)
+    elif os.environ.get('RENDER') or os.environ.get('FLY_APP_NAME') or os.environ.get('TRUST_PROXY'):
         print(f'Trusting {policy.trusted_hops()} reverse proxy hop(s) for client addresses.', flush=True)
     if scanner() is not None:
         scan_gate.prewarm()  # readers load their models now, so the first screenshot is read at full speed

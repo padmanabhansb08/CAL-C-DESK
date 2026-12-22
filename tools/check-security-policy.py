@@ -31,6 +31,23 @@ assert policy.client_ip({'X-Forwarded-For': '6.6.6.6, 9.9.9.9'}, '10.0.0.2') != 
 os.environ['TRUST_PROXY'] = '2'
 assert policy.client_ip({'X-Forwarded-For': '6.6.6.6, 9.9.9.9, 10.1.1.1'}, '10.0.0.2') == '9.9.9.9'
 os.environ.pop('TRUST_PROXY')
+# Railway: the visitor is X-Real-IP, whatever TRUST_PROXY says; its own changing address ends X-Forwarded-For.
+for hops in (None, '1'):
+    os.environ.pop('TRUST_PROXY', None)
+    if hops:
+        os.environ['TRUST_PROXY'] = hops
+    assert policy.client_ip({'X-Real-IP': '9.9.9.9'}, '10.0.0.2') == '10.0.0.2', 'X-Real-IP means nothing on other hosts'
+    os.environ['RAILWAY_PROJECT_ID'] = 'test'
+    asha = [policy.client_ip({'X-Real-IP': '9.9.9.9', 'X-Forwarded-For': f'9.9.9.9, 152.0.0.{edge}'}, '10.0.0.2') for edge in (1, 2)]
+    ben = policy.client_ip({'X-Real-IP': '8.8.8.8', 'X-Forwarded-For': '8.8.8.8, 152.0.0.1'}, '10.0.0.2')
+    assert asha == ['9.9.9.9', '9.9.9.9'] and ben == '8.8.8.8', 'one visitor keeps one address; two visitors never share one'
+    locks = policy.Throttle()
+    for _ in range(policy.FAILURES_BEFORE_LOCK):
+        locks.failed(asha[0])
+    assert locks.retry_after(asha[0]) > 0 and locks.retry_after(ben) == 0, 'one lockout does not touch other customers'
+    assert policy.client_ip({}, '10.0.0.2') == '10.0.0.2'
+    os.environ.pop('RAILWAY_PROJECT_ID')
+os.environ.pop('TRUST_PROXY', None)
 rl = policy.RateLimiter()
 assert all(rl.allow('k', 3, 60, now=100 + i) for i in range(3)) and not rl.allow('k', 3, 60, now=104) and rl.allow('k', 3, 60, now=170)
 names = dict(policy.security_headers({'X-Forwarded-Proto': 'https'}))
@@ -155,5 +172,17 @@ with tempfile.TemporaryDirectory() as folder:
         assert status == 401
     status, body, _ = call('POST', '/api/login', {'password': 'a-long-password'})
     assert status == 429 and 'Too many' in body['error']
+
+    # On Railway one customer's wrong passwords must not lock out another customer.
+    server.throttle = policy.Throttle()
+    os.environ['RAILWAY_PROJECT_ID'] = 'test'
+    for edge in range(policy.FAILURES_BEFORE_LOCK):
+        status, _, _ = call('POST', '/api/login', {'password': 'wrong-password-1'}, {'X-Real-IP': '9.9.9.9', 'X-Forwarded-For': f'9.9.9.9, 152.0.0.{edge}'})
+        assert status == 401
+    status, _, _ = call('POST', '/api/login', {'password': 'a-long-password'}, {'X-Real-IP': '9.9.9.9', 'X-Forwarded-For': '9.9.9.9, 152.0.0.99'})
+    assert status == 429, 'the same visitor stays locked out when Railway changes its own address'
+    status, _, _ = call('POST', '/api/login', {'password': 'a-long-password'}, {'X-Real-IP': '8.8.8.8', 'X-Forwarded-For': '8.8.8.8, 152.0.0.1'})
+    assert status == 200, 'another visitor can still sign in'
+    os.environ.pop('RAILWAY_PROJECT_ID')
     host.shutdown()
 print('PASS: content-length limits, proxy-gated first-run setup, setup token, Secure cookie, hashed persistent sessions, 30-day renewing sign-in and sign-out, spoof-proof lockout, rate limit, security headers and health.')
