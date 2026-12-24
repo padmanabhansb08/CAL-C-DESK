@@ -370,9 +370,9 @@ class Handler(SimpleHTTPRequestHandler):
         payments = [{k: p.get(k) for k in ('id', 'plan', 'interval', 'amount', 'ref', 'at', 'status', 'decidedAt', 'via', 'test')}
                     for p in json.loads(get('payments') or '[]') if p.get('status') != 'created'][-10:]
         return self.reply(200, {'email': self.email, 'name': profile.get('name', ''), 'subscription': subscription,
-                                'plans': plans.catalog(), 'currency': plans.CURRENCY, 'usage': plans.usage(state, plans.ledger(json.loads(get('match_usage') or 'null'), state)),
+                                'plans': plans.catalog(self.is_admin()), 'currency': plans.CURRENCY, 'usage': plans.usage(state, plans.ledger(json.loads(get('match_usage') or 'null'), state)),
                                 'billingReady': billing.ready(), 'interest': interest, 'upi': billing.upi() is not None,
-                                'payments': payments, 'admin': self.is_admin(), 'testAmount': plans.TEST_AMOUNT})
+                                'payments': payments, 'admin': self.is_admin()})
 
     def subscription(self):
         return plans.subscription(json.loads(get('subscription') or 'null'), brand.for_email(self.email) == 'ffk')
@@ -399,7 +399,7 @@ class Handler(SimpleHTTPRequestHandler):
         plan, interval = (query.get('plan') or [''])[0], (query.get('interval') or [''])[0]
         if plan not in plans.BY_ID or plan == 'free' or interval not in plans.INTERVALS:
             return self.reply(400, {'error': 'Choose a plan and a billing period.'})
-        amount = plans.amount(plan, interval)
+        amount = plans.amount(plan, interval, self.is_admin())
         note = 'War Desk ' + plans.BY_ID[plan]['name']
         link = billing.upi_link(amount, note)
         return self.reply(200, {'amount': amount, 'upiId': details['id'], 'name': details['name'], 'link': link, 'qr': billing.upi_qr_svg(link)})
@@ -421,7 +421,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(400, {'error': 'You already sent this reference.'})
         if sum(1 for p in saved if p.get('status') == 'pending') >= 3:
             return self.reply(400, {'error': 'You already have 3 payments waiting for approval. They will be checked soon.'})
-        entry = {'id': secrets.token_hex(6), 'plan': plan, 'interval': interval, 'amount': plans.amount(plan, interval), 'ref': ref,
+        entry = {'id': secrets.token_hex(6), 'plan': plan, 'interval': interval, 'amount': plans.amount(plan, interval, self.is_admin()), 'ref': ref,
                  'email': self.email, 'at': time.time(), 'status': 'pending'}
         put('payments', json.dumps((saved + [entry])[-50:]))
         log.info('upi payment submitted id=%s plan=%s interval=%s', account.owner, plan, interval)
@@ -437,10 +437,7 @@ class Handler(SimpleHTTPRequestHandler):
         plan, interval = data.get('plan'), data.get('interval')
         if plan not in plans.BY_ID or plan == 'free' or interval not in plans.INTERVALS:
             return self.reply(400, {'error': 'Choose a plan and a billing period.'})
-        test = bool(data.get('test'))
-        if test and not self.is_admin():
-            return self.reply(403, {'error': 'Only the owner can make a test payment.'})
-        amount, now, pid = (plans.TEST_AMOUNT if test else plans.amount(plan, interval)), time.time(), secrets.token_hex(6)
+        amount, now, pid = plans.amount(plan, interval, self.is_admin()), time.time(), secrets.token_hex(6)
         if amount * 100 < 100:
             return self.reply(400, {'error': 'That amount is too small to charge.'})
         label = {'15d': '15 days', '30d': '30 days', 'year': '1 year'}[interval]
@@ -451,10 +448,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(502, {'error': str(error)})
         saved = [p for p in json.loads(get('payments') or '[]') if not (p.get('status') == 'created' and now - p.get('at', 0) > 86400)]
         saved.append({'id': pid, 'plan': plan, 'interval': interval, 'amount': amount, 'ref': None, 'email': self.email, 'at': now,
-                      'status': 'created', 'provider': 'razorpay', 'orderId': order['id'], **({'test': True} if test else {})})
+                      'status': 'created', 'provider': 'razorpay', 'orderId': order['id']})
         put('payments', json.dumps(saved[-50:]))
         return self.reply(200, {'orderId': order['id'], 'amount': order.get('amount', int(round(amount * 100))), 'currency': 'INR',
-                                'keyId': billing.public_key(), 'name': 'War Desk', 'description': ('Test: ' if test else '') + f"{plans.BY_ID[plan]['name']} for {label}", 'email': self.email})
+                                'keyId': billing.public_key(), 'name': 'War Desk', 'description': f"{plans.BY_ID[plan]['name']} for {label}", 'email': self.email})
 
     def settle_order(self, order_id, payment_id=None):
         """Ask Razorpay whether this order was paid, and if so switch the plan on, once. Returns 'paid', 'waiting' or 'unknown'.

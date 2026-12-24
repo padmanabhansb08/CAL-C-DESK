@@ -37,8 +37,8 @@ PLANS = [
          'Email support',
      ]},
 ]
-# What the owner pays to try a real payment end to end (any period). Only the owner account can use it.
-TEST_AMOUNT = 10
+# What the owner's own account pays for Pro. The server picks these by who is signed in; customers never see or get them.
+OWNER_PRICES = {'pro': {'15d': 10, '30d': 100, 'year': 1000}}
 BY_ID = {plan['id']: plan for plan in PLANS}
 # How long one payment lasts: 15 days, 30 days or a year.
 INTERVALS = ('15d', '30d', 'year')
@@ -46,8 +46,10 @@ INTERVAL_DAYS = {'15d': 15, '30d': 30, 'year': 365}
 STATUSES = ('early_access', 'complimentary', 'trialing', 'active', 'past_due', 'canceled', 'expired')
 
 
-def catalog():
-    return PLANS
+def catalog(owner=False):
+    if not owner:
+        return PLANS
+    return [{**plan, 'price': OWNER_PRICES.get(plan['id'], plan['price'])} for plan in PLANS]
 
 
 def subscription(saved, complimentary=False, now=None):
@@ -71,8 +73,8 @@ def subscription(saved, complimentary=False, now=None):
     return result
 
 
-def amount(plan, interval):
-    return BY_ID[plan]['price'][interval]
+def amount(plan, interval, owner=False):
+    return ((owner and OWNER_PRICES.get(plan)) or BY_ID[plan]['price'])[interval]
 
 
 def grant(saved, plan, interval, now):

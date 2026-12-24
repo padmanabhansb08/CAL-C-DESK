@@ -357,27 +357,29 @@ def run(database_url):
             assert abs(ben.call('/api/account')[1]['subscription']['currentPeriodEnd'] - (end + 15 * 86400)) < 5, 'the webhook paid it out once'
             assert webhook({'event': 'payment.failed', 'payload': {}}) == 200 and webhook({'event': 'order.paid', 'payload': {'order': {'entity': {'id': 'order_NOPE00'}}}}) == 200
             assert asha.call('/api/account')[1]['subscription']['status'] == 'complimentary'
-            # The owner can pay a token amount to try a real payment; nobody else can, and it gives the same Pro days.
-            assert ben.call('/api/billing/create-order', {'plan': 'pro', 'interval': '30d', 'test': True})[0] == 403, 'only the owner may test'
-            assert Client(port).call('/api/billing/create-order', {'plan': 'pro', 'interval': '30d', 'test': True})[0] == 401
-            assert ben.call('/api/account')[1]['testAmount'] == 10
-            for when, days, n in (('15d', 15, 6), ('30d', 30, 7), ('year', 365, 8)):
-                status, started = asha.call('/api/billing/create-order', {'plan': 'pro', 'interval': when, 'test': True})
+            # The owner's account has its own prices, chosen by the server; nobody else sees or gets them, and they give the same Pro days.
+            price = lambda who: next(p for p in who.call('/api/account')[1]['plans'] if p['id'] == 'pro')['price']
+            assert price(asha) == {'15d': 10, '30d': 100, 'year': 1000} and price(ben) == {'15d': 500, '30d': 700, 'year': 4745}
+            assert Client(port).call('/api/billing/create-order', {'plan': 'pro', 'interval': '30d'})[0] == 401
+            sneaky = ben.call('/api/billing/create-order', {'plan': 'pro', 'interval': '30d', 'test': True, 'amount': 10, 'owner': True, 'admin': True})
+            assert sneaky[0] == 200 and sneaky[1]['amount'] == 70000, 'a customer cannot ask for the owner price'
+            assert asha.call('/api/account/upi?plan=pro&interval=30d')[1]['amount'] == 100 and ben.call('/api/account/upi?plan=pro&interval=30d')[1]['amount'] == 700
+            for when, days, paise in (('15d', 15, 1000), ('30d', 30, 10000), ('year', 365, 100000)):
+                status, started = asha.call('/api/billing/create-order', {'plan': 'pro', 'interval': when})
                 oid = started['orderId']
-                assert status == 200 and started['amount'] == 1000 and started['description'].startswith('Test: Pro'), started
-                assert ORDERS[oid]['amount'] == 1000
+                assert status == 200 and started['amount'] == paise and started['description'].startswith('Pro for'), started
+                assert ORDERS[oid]['amount'] == paise
                 if when == '15d':
                     assert asha.call('/api/account')[1]['subscription']['status'] == 'complimentary', 'only a finished payment changes the plan'
                     first_end = None
-                pay = pay_order(oid, pay='pay_TESTOWNER%02d' % n)
+                pay = pay_order(oid, pay='pay_TESTOWNER%02d' % (days % 100))
                 assert verify(asha, oid, pay)[0] == 200
                 sub = asha.call('/api/account')[1]['subscription']
                 assert sub['status'] == 'active' and sub['interval'] == when, sub
                 expected = time.time() + days * 86400 if first_end is None else first_end + days * 86400
                 assert abs(sub['currentPeriodEnd'] - expected) < 10, (when, sub)
                 first_end = sub['currentPeriodEnd']
-            assert [p.get('test') for p in asha.call('/api/account')[1]['payments']][-3:] == [True, True, True]
-            assert asha.call('/api/account')[1]['payments'][-1]['amount'] == 10
+            assert [p['amount'] for p in asha.call('/api/account')[1]['payments']][-3:] == [10, 100, 1000]
             # Free plan: 2 matches a month, counted by the server whatever the browser says.
             cara = Client(port)
             assert cara.call('/api/account/signin', {'email': CARA, 'password': 'correct-horse-battery'})[0] == 200

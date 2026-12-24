@@ -58,8 +58,8 @@
     return info.plans.map(plan=>{
       const current=plan.id===sub.plan,price=plan.price[interval],perDay=price?Math.round(price/period(interval)[4]):null;
       let action;
-      if(sub.status==='complimentary')action=`<button type="button" disabled>${current?'Your plan':'Included'}</button>`;
-      else if(current&&plan.id!=='free'&&info.upi)action=`<button type="button" onclick="accountChoose('${plan.id}')">Extend ${esc(plan.name)}</button>`;
+      if(sub.status==='complimentary'&&!(info.admin&&info.billingReady&&plan.id!=='free'))action=`<button type="button" disabled>${current?'Your plan':'Included'}</button>`;
+      else if(current&&plan.id!=='free'&&(info.upi||info.billingReady))action=`<button type="button" class="${info.admin?'primary':''}" onclick="accountChoose('${plan.id}')">${sub.status==='complimentary'?'Choose':'Extend'} ${esc(plan.name)}</button>`;
       else if(current)action=`<button type="button" disabled>Your current plan</button>`;
       else if(plan.id==='free')action=`<button type="button" disabled>Included</button>`;
       else action=`<button type="button" class="${plan.highlight?'primary':''}" onclick="accountChoose('${plan.id}')">Choose ${esc(plan.name)}</button>`;
@@ -71,12 +71,6 @@
         ${action}
         <ul class="plan-features">${plan.features.map(f=>`<li>${tick}<span>${esc(f)}</span></li>`).join('')}</ul></article>`;
     }).join('');
-  }
-  // Owner only: pay a token amount to try the whole payment for real, for each length of time.
-  function testPayRow(){
-    if(!info.admin||!info.billingReady)return '';
-    return `<section class="account-card test-pay"><h2>Try a real payment <span class="status-pill status-muted">Owner only</span></h2><p class="caption">Pays ${money(info.testAmount||10)} through Razorpay and switches on the same Pro days as a full payment, so you can check the whole thing end to end. Customers never see this.</p>
-      <div class="actions">${PERIODS.map(([id,label])=>`<button type="button" onclick="accountTestPay('${id}')">Test ${esc(label)} · ${money(info.testAmount||10)}</button>`).join('')}</div></section>`;
   }
   function pendingNotice(){
     const waiting=(info.payments||[]).filter(p=>p.status==='pending');
@@ -90,8 +84,8 @@
       <p>${esc(statusLine(sub))}</p>${interest}${pendingNotice()}</section>
       <section class="account-card"><div class="plan-toggle-row"><h2>Plans</h2>
         <div class="segmented" role="group" aria-label="How long">${PERIODS.map(([id,label])=>`<button type="button" class="${interval===id?'active':''}" aria-pressed="${interval===id}" onclick="accountInterval('${id}')">${label}${id==='year'&&saving>0?` <small>save ${saving}%</small>`:''}</button>`).join('')}</div></div>
+        ${info.admin?'<p class="caption owner-prices">Owner prices. Only your account sees and pays these; customers pay the normal prices.</p>':''}
         <div class="plan-grid">${planCards(sub)}</div></section>
-      ${testPayRow()}
       ${paymentCards()}`;
   }
   function paymentCards(){
@@ -156,7 +150,6 @@
     return false;
   };
   // Choosing a paid plan: with payments off this only saves the choice; with payments on the server answers with the payment page.
-  root.accountTestPay=when=>payWithRazorpay('pro',when,true);
   root.accountChoose=async id=>{
     if(info.billingReady)return payWithRazorpay(id,interval);
     if(info.upi)return openUpiPay(id,interval);
@@ -229,9 +222,9 @@
       document.head.append(script);
     });
   }
-  async function payWithRazorpay(id,when,test=false){
+  async function payWithRazorpay(id,when){
     let order;
-    try{[order]=await Promise.all([api('billing/create-order',{plan:id,interval:when,...(test?{test:true}:{})}),loadCheckout()]);}catch(e){return toast(e.message,'error');}
+    try{[order]=await Promise.all([api('billing/create-order',{plan:id,interval:when}),loadCheckout()]);}catch(e){return toast(e.message,'error');}
     let finished=false;
     const checkout=new Razorpay({
       key:order.keyId,amount:order.amount,currency:order.currency,name:order.name,description:order.description,order_id:order.orderId,

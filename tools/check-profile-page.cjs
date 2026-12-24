@@ -144,16 +144,21 @@ const server=http.createServer((req,res)=>{
     assert.match(await page.locator('.status-pill').first().textContent(),/Active/);
     assert.match(await page.locator('.pay-history').textContent(),/Paid/);
 
-    // The owner gets a row of token-amount test payments (15 days, 30 days, 1 year); customers never see it.
-    info.admin=true;info.testAmount=10;info.payments=[];info.subscription={plan:'free',status:'early_access',interval:null,currentPeriodEnd:null,cancelAtPeriodEnd:false};
+    // The owner's cards show the owner prices the server sent, and can be paid even while the account is complimentary.
+    info.admin=true;info.plans=[PLANS[0],{...PLANS[1],price:{'15d':10,'30d':100,year:1000}}];info.payments=[];info.subscription={plan:'pro',status:'complimentary',interval:null,currentPeriodEnd:null,cancelAtPeriodEnd:false};
     await page.goto(base);await page.locator('.account-chip').click();await page.getByRole('button',{name:'Plan & billing'}).click();
-    assert.equal(await page.locator('.test-pay .actions button').count(),3);
-    assert.match(await page.locator('.test-pay').textContent(),/Owner only.*₹10/s);
-    await page.getByRole('button',{name:/^Test 1 year/}).click();
+    assert.equal(await page.locator('.owner-prices').count(),1);
+    for(const [name,cost] of [['15 days','₹10'],['30 days','₹100'],['1 year','₹1,000']]){
+      await page.locator('.segmented button').filter({hasText:name}).click();
+      assert.equal(await page.locator('.plan-card.is-featured .plan-price strong').textContent(),cost,name);
+    }
+    if(process.env.SHOTS)await page.locator('.plan-grid').locator('..').screenshot({path:path.join(process.env.SHOTS,'owner-prices.png')});
+    await page.getByRole('button',{name:'Choose Pro'}).click();
     await page.waitForFunction(()=>window.__rzpOpen>=1);
-    assert.deepEqual(calls.filter(c=>c[0]==='/api/billing/create-order').at(-1)[1],{plan:'pro',interval:'year',test:true});
-    info.admin=false;await page.goto(base);await page.locator('.account-chip').click();await page.getByRole('button',{name:'Plan & billing'}).click();
-    assert.equal(await page.locator('.test-pay').count(),0,'Customers never see the test row');
+    assert.deepEqual(calls.filter(c=>c[0]==='/api/billing/create-order').at(-1)[1],{plan:'pro',interval:'year'});
+    info.admin=false;info.plans=PLANS;info.subscription={plan:'free',status:'early_access',interval:null,currentPeriodEnd:null,cancelAtPeriodEnd:false};await page.goto(base);await page.locator('.account-chip').click();await page.getByRole('button',{name:'Plan & billing'}).click();
+    assert.equal(await page.locator('.owner-prices').count(),0,'Customers never see the owner prices');
+    await page.locator('.segmented button').filter({hasText:'15 days'}).click();assert.equal(await page.locator('.plan-card.is-featured .plan-price strong').textContent(),'₹500');
 
     // Free matches: the upload page says how many are left, stops before any work is done, and leads to the plans.
     info.usage.matchesThisMonth=1;await page.goto(base);await page.evaluate(()=>go('upload'));
