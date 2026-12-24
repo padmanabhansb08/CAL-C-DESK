@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'../public');
 const PLANS=[
   {id:'free',name:'Free',tagline:'Run your first tournaments',price:{'15d':0,'30d':0,year:0},limits:{matchesPerMonth:2,templates:1},features:['2 matches a month']},
   {id:'pro',name:'Pro',tagline:'Every week',highlight:true,price:{'15d':500,'30d':700,year:4745},limits:{matchesPerMonth:null,templates:null},features:['Unlimited matches']}];
-let info,calls;
+let info,calls,orderFails=null;
 const fresh=()=>{info={email:'asha@example.com',name:'',subscription:{plan:'free',status:'early_access',interval:null,currentPeriodEnd:null,cancelAtPeriodEnd:false},plans:PLANS,currency:'INR',usage:{matchesThisMonth:10,matchesTotal:14,teams:24,month:'2026-12',resets:'1 January',enforced:true},billingReady:false,interest:null};calls=[];};
 const server=http.createServer((req,res)=>{
   const target=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));
@@ -32,6 +32,7 @@ const server=http.createServer((req,res)=>{
       if(p==='/api/account/subscribe')return route.fulfill({json:{interest:true,message:'Saved.'}});
       if(p==='/api/account/reset')return route.fulfill({json:{ok:true,message:'If that email has an account, a reset link is on its way.'}});
       if(p==='/api/account/signout-all')return route.fulfill({json:{ok:true}});
+      if(p==='/api/billing/create-order'&&orderFails)return route.fulfill(orderFails);
       if(p==='/api/billing/create-order')return route.fulfill({json:{orderId:'order_TEST001',amount:70000,currency:'INR',keyId:'rzp_test_key',name:'War Desk',description:'Pro for 30 days',email:info.email}});
       if(p==='/api/billing/verify-payment'){info.subscription={plan:'pro',status:'active',interval:'30d',currentPeriodEnd:1798761600,cancelAtPeriodEnd:false};info.payments=[{id:'x1',plan:'pro',interval:'30d',amount:700,ref:body.razorpay_payment_id,at:1798000000,status:'approved',via:'razorpay'}];return route.fulfill({json:{ok:true,status:'paid'}});}
       if(p==='/api/account/upi')return route.fulfill({json:{amount:700,upiId:'warwdesk@testbank',name:'War Desk',link:'upi://pay?pa=warwdesk%40testbank&am=700.00',qr:'<svg viewBox="0 0 3 3"><path d="M0 0h1v1h-1z"/></svg>'}});
@@ -134,6 +135,15 @@ const server=http.createServer((req,res)=>{
     await page.evaluate(()=>window.__rzp[0].o.modal.ondismiss());
     await page.getByText('Payment cancelled. Nothing was charged.').waitFor();
     assert.equal(calls.filter(c=>c[0]==='/api/billing/verify-payment').length,0);
+    // The server's own reason is shown; only a stopped server reads as unreachable.
+    await page.evaluate(()=>{window.__api=path=>api(path,{}).then(()=>'ok',e=>e.message);});
+    orderFails={status:502,json:{error:'Online payment is unavailable: the payment keys were refused. Please try again later.'}};
+    assert.match(await page.evaluate(()=>window.__api('billing/create-order')),/payment keys were refused/);
+    orderFails={status:502,json:{status:'error',code:502,message:'Application failed to respond'}};
+    assert.match(await page.evaluate(()=>window.__api('billing/create-order')),/Cannot reach War Desk/);
+    orderFails={status:503,contentType:'text/html',body:'<h1>503</h1>'};
+    assert.match(await page.evaluate(()=>window.__api('billing/create-order')),/Cannot reach War Desk/);
+    orderFails=null;
     // A failed payment shows Razorpay's reason.
     await page.evaluate(()=>window.__rzp[0].h['payment.failed']({error:{description:'Your card was declined.'}}));
     await page.getByText('Your card was declined.').waitFor();

@@ -126,13 +126,15 @@ async function scanOnServer(sources,files,candidates,updateProgress,signal,worke
   if(failure)throw failure;
   return rows;
 }
+const cannotReach=()=>window.accountMode?'Cannot reach War Desk. Check your internet connection and try again.':'Cannot reach the desk server. Check that it is still running (start.bat) and try again.';
 async function api(path,data,options={}){
   let r;
   try{r=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),signal:options.signal});}
-  catch(error){if(error.name==='AbortError')throw error;const e=Error('Cannot reach the desk server. Check that it is still running (start.bat) and try again.');e.unreachable=true;throw e;}
+  catch(error){if(error.name==='AbortError')throw error;const e=Error(cannotReach());e.unreachable=true;throw e;}
   // A proxy in front of a stopped server answers 502/503 instead of failing the connection.
-  if(r.status===502||r.status===503){const e=Error('Cannot reach the desk server. Check that it is still running (start.bat) and try again.');e.status=r.status;e.unreachable=true;throw e;}
+  // Our own server also uses them, with the reason in `error` (payments refused, database down): show that reason.
   const body=await r.json().catch(()=>({}));
+  if(r.status===502||r.status===503){const e=Error(typeof body?.error==='string'&&body.error||cannotReach());e.status=r.status;e.unreachable=true;throw e;}
   if(!r.ok){
     const expired=r.status===401&&!['login','session','logout'].includes(path);
     const e=Error(expired?'Your sign-in has ended. Sign in again; your match draft is kept.':body.error||(r.status===429?'Too many requests. Wait a moment and try again.':'Request failed'));
